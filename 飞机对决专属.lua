@@ -30,6 +30,12 @@ end
 local function ownPlane()
  local c=LP.Character
  if c and isPlane(c) then return c end
+ local hum=c and c:FindFirstChildOfClass('Humanoid')
+ local seat=hum and hum.SeatPart
+ if seat then
+  local a=seat:FindFirstAncestorOfClass('Model')
+  if a and isPlane(a) then return a end
+ end
  for _,o in ipairs(workspace:GetChildren()) do
   if isPlane(o) and (o:GetAttribute('OwnerUserId')==LP.UserId or o:GetAttribute('PilotUserId')==LP.UserId or o:GetAttribute('PlayerUserId')==LP.UserId) then return o end
  end
@@ -37,9 +43,13 @@ local function ownPlane()
 end
 local function planeList()
  local out={}
- for _,o in ipairs(workspace:GetChildren()) do if isPlane(o) and alivePlane(o) then table.insert(out,o) end end
- local op=workspace:FindFirstChild('OtherPlanes')
- if op then for _,o in ipairs(op:GetChildren()) do if o:IsA('Model') and isPlane(o) and alivePlane(o) then table.insert(out,o) end end end
+ local seen={}
+ for _,o in ipairs(workspace:GetDescendants()) do
+  if o:IsA('Model') and not seen[o] and isPlane(o) and alivePlane(o) then
+   local parentModel=o.Parent and o.Parent:FindFirstAncestorOfClass('Model')
+   if not parentModel or not isPlane(parentModel) then seen[o]=true;table.insert(out,o) end
+  end
+ end
  return out
 end
 local cam=workspace.CurrentCamera
@@ -117,25 +127,32 @@ local function bulletTrackStep()
  end
  for _,o in ipairs(workspace:GetDescendants()) do pcall(steer,o) end
 end
-local gui=Instance.new('ScreenGui');gui.Name='PlaneDuelAssist';gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true
-local parent;pcall(function()parent=(gethui and gethui()) or game:GetService('CoreGui')end);gui.Parent=parent or LP:WaitForChild('PlayerGui')
-local panel=Instance.new('Frame',gui);panel.Size=UDim2.fromOffset(230,340);panel.Position=UDim2.fromScale(.03,.22);panel.BackgroundColor3=Color3.fromRGB(20,24,34);panel.BackgroundTransparency=.08
-local title=Instance.new('TextLabel',panel);title.Size=UDim2.new(1,0,0,36);title.Text='✈ 飞机对决  |  客户端';title.TextColor3=Color3.fromRGB(180,220,255);title.TextScaled=true;title.BackgroundTransparency=1
-local layout=Instance.new('UIListLayout',panel);layout.Padding=UDim.new(0,4);layout.SortOrder=Enum.SortOrder.LayoutOrder;layout.HorizontalAlignment=Enum.HorizontalAlignment.Center
-local function btn(text,fn)
- local b=Instance.new('TextButton',panel);b.Size=UDim2.new(1,-14,0,30);b.Text=text;b.TextScaled=true;b.TextColor3=Color3.new(1,1,1);b.BackgroundColor3=Color3.fromRGB(42,48,64);b.AutoButtonColor=true;b.MouseButton1Click:Connect(function()fn(b)end);return b
-end
-local function toggle(label,key)
- return btn(label..'：关',function(b)S[key]=not S[key];b.Text=label..'：'..(S[key] and '开' or '关');b.BackgroundColor3=S[key] and Color3.fromRGB(38,120,82) or Color3.fromRGB(42,48,64)end)
-end
-toggle('飞机透视','planeEsp');toggle('导弹预警','missileEsp');toggle('诱饵显示','flareEsp');toggle('飞机自瞄','aim');toggle('雷达','radar');toggle('本地加速','planeSpeed');toggle('本地飞行','flight')
-btn('自瞄范围：220',function()S.fov=(S.fov==220 and 350) or (S.fov==350 and 500) or 220 end)
-btn('隐藏面板',function()panel.Visible=false end)
-local open=Instance.new('TextButton',gui);open.Size=UDim2.fromOffset(46,46);open.Position=UDim2.fromScale(.03,.16);open.Text='✈';open.TextScaled=true;open.Visible=false;open.BackgroundColor3=Color3.fromRGB(35,70,110);open.MouseButton1Click:Connect(function()panel.Visible=true;open.Visible=false end)
-con(UIS.InputBegan,function(i,g)if not g and i.KeyCode==Enum.KeyCode.RightShift then panel.Visible=not panel.Visible;open.Visible=not panel.Visible end end)
+local uiOk,WindUI=pcall(function()
+ return loadstring(game:HttpGet('https://github.com/Footagesus/WindUI/releases/download/1.6.66/main.lua'))()
+end)
+if not uiOk or not WindUI or not WindUI.CreateWindow then warn('WindUI 加载失败：请检查网络或执行器的 HttpGet 支持');return end
+local win=WindUI:CreateWindow({Title='飞机对决专属',Icon='plane',Folder='PlaneDuel91523653293303'})
+local espTab=win:Tab({Title='飞机透视',Icon='eye'})
+espTab:Toggle({Title='飞机透视',Value=false,Callback=function(v)S.planeEsp=v end})
+espTab:Toggle({Title='雷达模式',Value=false,Callback=function(v)S.radar=v end})
+espTab:Slider({Title='雷达范围',Value={Min=500,Max=12000,Default=S.radarRange},Step=100,Callback=function(v)S.radarRange=v end})
+local combatTab=win:Tab({Title='战斗辅助',Icon='crosshair'})
+combatTab:Toggle({Title='飞机自瞄',Value=false,Callback=function(v)S.aim=v end})
+combatTab:Toggle({Title='队伍检查',Value=true,Callback=function(v)S.teamCheck=v end})
+combatTab:Slider({Title='自瞄范围',Value={Min=80,Max=800,Default=S.fov},Step=10,Callback=function(v)S.fov=v end})
+combatTab:Slider({Title='自瞄平滑',Value={Min=0.02,Max=1,Default=S.smooth},Step=.01,Callback=function(v)S.smooth=v end})
+combatTab:Toggle({Title='子弹追踪',Value=false,Callback=function(v)S.bulletTrack=v end})
+local flightTab=win:Tab({Title='飞行控制',Icon='wind'})
+flightTab:Toggle({Title='本地加速',Value=false,Callback=function(v)S.planeSpeed=v end})
+flightTab:Toggle({Title='普通飞行',Value=false,Callback=function(v)S.flight=v end})
+flightTab:Toggle({Title='CF 驾驶飞行',Value=false,Callback=function(v)S.cfFlight=v end})
+flightTab:Slider({Title='飞机速度',Value={Min=80,Max=1200,Default=S.speed},Step=10,Callback=function(v)S.speed=v;S.flightSpeed=v end})
+local missileTab=win:Tab({Title='导弹系统',Icon='target'})
+missileTab:Toggle({Title='导弹预警',Value=false,Callback=function(v)S.missileEsp=v end})
+missileTab:Toggle({Title='诱饵显示',Value=false,Callback=function(v)S.flareEsp=v end})
+local setTab=win:Tab({Title='设置',Icon='settings'})
+setTab:Button({Title='卸载脚本',Callback=function()S.unload()end})
 con(UIS.InputBegan,function(i,g)if not g then S.keys[i.KeyCode]=true end end)
 con(UIS.InputEnded,function(i)S.keys[i.KeyCode]=nil end)
-toggle('子弹追踪','bulletTrack');toggle('CF驾驶飞行','cfFlight')
-btn('飞机速度：260',function(b)S.speed=(S.speed==260 and 420) or (S.speed==420 and 700) or 260;S.flightSpeed=S.speed;b.Text='飞机速度：'..S.speed end)
 con(RunService.RenderStepped,function()if not S.unload then pcall(espStep);pcall(aimStep);pcall(bulletTrackStep);pcall(localPlaneMotion)end end)
-function S.unload()S.unload=true;for _,c in ipairs(S.connections)do pcall(function()c:Disconnect()end)end;for _,b in pairs(S.objects)do pcall(function()b:Destroy()end)end;pcall(function()gui:Destroy()end)end
+function S.unload()S.unload=true;for _,c in ipairs(S.connections)do pcall(function()c:Disconnect()end)end;for _,b in pairs(S.objects)do pcall(function()b:Destroy()end)end;pcall(function()if WindUI and WindUI.Destroy then WindUI:Destroy()end end)end
