@@ -24,7 +24,16 @@ local function buildFlightButtons()
   return b
  end
  local up=make('▲',UDim2.fromScale(.86,.42),1);local down=make('▼',UDim2.fromScale(.86,.58),-1)
- local c=con(RunService.RenderStepped,function()local visible=S.flight and not S.unloaded;up.Visible=visible;down.Visible=visible end)
+ local toggle1=make('普通飞行：关',UDim2.fromScale(.72,.78),0)
+ local toggle2=make('CF飞行：关',UDim2.fromScale(.88,.78),0)
+ toggle1.Size=UDim2.fromOffset(120,42);toggle2.Size=UDim2.fromOffset(120,42)
+ toggle1.MouseButton1Click:Connect(function()S.flight=not S.flight;if S.flight then S.flight2=false end end)
+ toggle2.MouseButton1Click:Connect(function()S.flight2=not S.flight2;if S.flight2 then S.flight=false end end)
+ local c=con(RunService.RenderStepped,function()
+  local visible=not S.unloaded;up.Visible=S.flight and visible;down.Visible=S.flight and visible
+  toggle1.Visible=visible;toggle2.Visible=visible
+  toggle1.Text='普通飞行：'..(S.flight and '开' or '关');toggle2.Text='CF飞行：'..(S.flight2 and '开' or '关')
+ end)
  table.insert(S.drawings,gui)
 end
 local function buildUI()
@@ -48,22 +57,24 @@ local function buildUI()
   home:Button({Title='恢复已清除建筑',Callback=function()restoreBuildings()end})
   home:Dropdown({Title='视角模式',Values={'默认','强制第三人称','强制第一人称'},Value='默认',Callback=function(v)S.viewMode=v end})
   home:Button({Title='卸载',Callback=function()S.unload()end})
-  local tab=win:Tab({Title='功能',Icon='settings-2'})
+  local tab=win:Tab({Title='自瞄',Icon='crosshair'})
   tab:Toggle({Title='自瞄',Value=false,Callback=function(v)S.aimEnabled=v end})
-  tab:Toggle({Title='透视',Value=false,Callback=function(v)S.espEnabled=v end})
-  tab:Toggle({Title='删除建筑（保留地板/玩家/NPC）',Value=false,Callback=function(v)S.removeBuildings=v end})
   tab:Toggle({Title='队伍检查',Value=true,Callback=function(v)S.teamCheck=v end})
-  tab:Toggle({Title='显示 FOV 圈',Value=true,Callback=function(v)S.showFov=v end})
   tab:Slider({Title='FOV',Value={Min=60,Max=600,Default=S.fov},Callback=function(v)S.fov=v end})
   tab:Slider({Title='平滑',Value={Min=0.02,Max=1,Default=S.smooth},Step=0.01,Callback=function(v)S.smooth=v end})
   tab:Slider({Title='预测',Value={Min=0,Max=0.5,Default=S.prediction},Step=0.01,Callback=function(v)S.prediction=v end})
-  tab:Toggle({Title='方框',Value=true,Callback=function(v)S.showBox=v end})
-  tab:Toggle({Title='血条',Value=true,Callback=function(v)S.showHealth=v end})
-  tab:Toggle({Title='距离',Value=true,Callback=function(v)S.showDistance=v end})
-  tab:Toggle({Title='连线',Value=true,Callback=function(v)S.showTracer=v end})
-  tab:Toggle({Title='屏幕外箭头',Value=true,Callback=function(v)S.showArrow=v end})
-  tab:Toggle({Title='高亮材质',Value=false,Callback=function(v)S.showChams=v end})
-  tab:Button({Title='卸载',Callback=function()S.unload()end})
+  local espTab=win:Tab({Title='透视',Icon='eye'})
+  espTab:Toggle({Title='透视',Value=false,Callback=function(v)S.espEnabled=v end})
+  espTab:Toggle({Title='方框',Value=true,Callback=function(v)S.showBox=v end})
+  espTab:Toggle({Title='血条',Value=true,Callback=function(v)S.showHealth=v end})
+  espTab:Toggle({Title='距离',Value=true,Callback=function(v)S.showDistance=v end})
+  espTab:Toggle({Title='连线',Value=true,Callback=function(v)S.showTracer=v end})
+  espTab:Toggle({Title='穿墙高亮',Value=false,Callback=function(v)S.showChams=v end})
+  espTab:Toggle({Title='显示 FOV 圈',Value=true,Callback=function(v)S.showFov=v end})
+  local clearTab=win:Tab({Title='清除东西',Icon='trash-2'})
+  clearTab:Toggle({Title='清除房屋和树木',Value=false,Callback=function(v)S.removeBuildings=v end})
+  clearTab:Button({Title='恢复已清除对象',Callback=function()restoreBuildings()end})
+  clearTab:Button({Title='卸载',Callback=function()S.unload()end})
   return
  end
  -- WindUI 拉取失败时的原生兜底按钮；所有开关仍默认关闭。
@@ -86,12 +97,21 @@ local function cam()return workspace.CurrentCamera end
 local function char(p)return p and p.Character end
 local function hum(c)return c and c:FindFirstChildOfClass('Humanoid')end
 local function part(c)return c and(c:FindFirstChild(S.aimPart)or c:FindFirstChild('Head')or c:FindFirstChild('HumanoidRootPart'))end
-local function alive(p)local c=char(p);local h=hum(c);return c and h and h.Health>0 and part(c)end
+local monsterAimPart
+local function alive(p)local c=char(p);local h=hum(c);local q=c and (part(c) or (monsterAimPart and monsterAimPart(c)));return c and q and (not h or h.Health>0)end
 local function enemy(p)return p~=LP and alive(p)and(not S.teamCheck or not LP.Team or not p.Team or LP.Team~=p.Team)end
 local function isMonsterModel(m)
  if not m or not m:IsA('Model') then return false end
  local n=m.Name:lower()
- return n:find('siren') or n:find('speaker') or n:find('警笛') or n:find('海妖') or n:find('怪物') or n:find('monster')
+ if n:find('siren') or n:find('speaker') or n:find('警笛') or n:find('海妖') or n:find('怪物') or n:find('monster') then return true end
+ local horns=0
+ for _,d in ipairs(m:GetDescendants()) do
+  if d:IsA('BasePart') then
+   local dn=d.Name:lower()
+   if dn:find('speaker') or dn:find('horn') or dn:find('喇叭') then horns=horns+1 end
+  end
+ end
+ return horns>=1
 end
 local function findMonsterModel()
  local my=char(LP)
@@ -105,7 +125,7 @@ local function aimPartForCharacter(c)
  if isMonsterModel(c) then return monsterAimPart(c) end
  return part(c)
 end
-local function monsterAimPart(m)
+monsterAimPart=function(m)
  if not m then return nil end
  local speakers={}
  for _,d in ipairs(m:GetDescendants()) do
@@ -127,10 +147,7 @@ local function speedStep(dt)
  if not c or not h or not root then return end
  local monster=isMonsterModel(c)
  if S.monsterSpeedEnabled and monster then h.WalkSpeed=S.monsterSpeed end
- if not S.speedEnabled then
-  if S.monsterFlight and monster then root.AssemblyLinearVelocity=Vector3.new(root.AssemblyLinearVelocity.X,S.monsterSpeed,root.AssemblyLinearVelocity.Z) end
-  return
- end
+  if not S.speedEnabled and not (S.monsterFlight and monster) then return end
  if S.speedMode=='WalkSpeed' then
   h.WalkSpeed=S.speedValue
  elseif S.speedMode=='Velocity' then
@@ -140,9 +157,17 @@ local function speedStep(dt)
   local move=h.MoveDirection
   if move.Magnitude>0 then root.CFrame=root.CFrame+move*S.speedValue*dt end
  end
- if S.monsterFlight and monster then
-  root.AssemblyLinearVelocity=Vector3.new(root.AssemblyLinearVelocity.X,S.monsterSpeed,root.AssemblyLinearVelocity.Z)
- end
+  if S.monsterFlight and monster then
+   local camera=cam();local move=h.MoveDirection
+   local forward=move:Dot(camera.CFrame.LookVector);local right=move:Dot(camera.CFrame.RightVector)
+   local dir=camera.CFrame.LookVector*forward+camera.CFrame.RightVector*right
+   if dir.Magnitude>1 then dir=dir.Unit end
+   local bv=root:FindFirstChild('__MonsterBV') or Instance.new('BodyVelocity',root);bv.Name='__MonsterBV';bv.MaxForce=Vector3.new(1e6,1e6,1e6);bv.Velocity=dir*S.monsterSpeed+Vector3.new(0,S.vertical*S.monsterSpeed,0)
+   local bg=root:FindFirstChild('__MonsterBG') or Instance.new('BodyGyro',root);bg.Name='__MonsterBG';bg.MaxTorque=Vector3.new(1e6,1e6,1e6);bg.CFrame=CFrame.lookAt(root.Position,root.Position+camera.CFrame.LookVector)
+  else
+   local bv=root:FindFirstChild('__MonsterBV');if bv then bv:Destroy()end
+   local bg=root:FindFirstChild('__MonsterBG');if bg then bg:Destroy()end
+  end
 end
 local function cameraModeStep()
  if S.viewMode=='强制第一人称' then
@@ -176,14 +201,11 @@ local function flightStep(dt)
    root.Anchored=false
   local bv=root:FindFirstChild('__HaiYaoBV') or Instance.new('BodyVelocity',root);bv.Name='__HaiYaoBV';bv.MaxForce=Vector3.new(1e5,1e5,1e5);bv.Velocity=move*S.flightSpeed+Vector3.new(0,S.vertical*S.flightSpeed,0)
   local bg=root:FindFirstChild('__HaiYaoBG') or Instance.new('BodyGyro',root);bg.Name='__HaiYaoBG';bg.MaxTorque=Vector3.new(1e5,1e5,1e5);bg.CFrame=CFrame.lookAt(root.Position,root.Position+camera.CFrame.LookVector)
- elseif S.flight2 then
-  local bv=root:FindFirstChild('__HaiYaoBV');if bv then pcall(function()bv:Destroy()end)end
-  local bg=root:FindFirstChild('__HaiYaoBG');if bg then pcall(function()bg:Destroy()end)end
-  -- CF 飞行：锁定角色物理状态，移动和朝向完全跟随当前视角。
-   -- 不使用 PlatformStand：它会让移动摇杆的 MoveDirection 变成零。
+  elseif S.flight2 then
+   -- CF 飞行：不锚定角色，保留工具/动画输入，并用速度约束实现三维视角移动。
+   root.Anchored=false
    h.PlatformStand=false
    h.AutoRotate=false
-   root.Anchored=true
   local look=camera.CFrame.LookVector
   local right=camera.CFrame.RightVector
   local flatLook=Vector3.new(look.X,0,look.Z)
@@ -200,9 +222,8 @@ local function flightStep(dt)
    end
   local direction=look*forward+right*strafe
   if direction.Magnitude>1 then direction=direction.Unit end
-  local nextPos=root.Position+direction*S.flightSpeed*dt
-  if direction.Magnitude>0 then root.CFrame=CFrame.lookAt(nextPos,nextPos+look) else root.CFrame=CFrame.lookAt(root.Position,root.Position+look) end
-  root.AssemblyLinearVelocity=Vector3.zero
+   local bv=root:FindFirstChild('__HaiYaoBV') or Instance.new('BodyVelocity',root);bv.Name='__HaiYaoBV';bv.MaxForce=Vector3.new(1e6,1e6,1e6);bv.Velocity=direction*S.flightSpeed
+   local bg=root:FindFirstChild('__HaiYaoBG') or Instance.new('BodyGyro',root);bg.Name='__HaiYaoBG';bg.MaxTorque=Vector3.new(1e6,1e6,1e6);bg.P=2e4;bg.CFrame=CFrame.lookAt(root.Position,root.Position+look)
  end
 end
 local function fovCircle()
@@ -229,6 +250,7 @@ local function hideGuiEsp(p)
  local h=S.highlights[p];if h then h.Enabled=false end
 end
 restoreBuildings=function()
+ S.removeBuildings=false
  for _,o in ipairs(S.buildingBackup) do
   if o and not o.Parent then pcall(function()o.Parent=workspace end) end
  end
