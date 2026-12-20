@@ -6,9 +6,42 @@ local LP=Players.LocalPlayer
 local ENV=(getgenv and getgenv()) or _G
 local KEY='__MobileAimEsp'
 if ENV[KEY] and ENV[KEY].unload then pcall(ENV[KEY].unload) end
-local S={aimEnabled=true,espEnabled=true,teamCheck=true,fov=180,smooth=.18,prediction=.08,aimPart='Head',removeBuildings=true,connections={},esp={},drawings={},unloaded=false}
+local S={aimEnabled=false,espEnabled=false,teamCheck=true,fov=180,smooth=.18,prediction=.08,aimPart='Head',removeBuildings=false,connections={},esp={},drawings={},unloaded=false}
 ENV[KEY]=S
 local function con(s,f)local c=s:Connect(f);table.insert(S.connections,c);return c end
+local function buildUI()
+ -- WindUI 1.6.66（GitHub latest release）；失败时使用内置按钮面板。
+ local ok,WindUI=pcall(function()
+  return loadstring(game:HttpGet('https://github.com/Footagesus/WindUI/releases/download/1.6.66/main.lua'))()
+ end)
+ if ok and WindUI and WindUI.CreateWindow then
+  local win=WindUI:CreateWindow({Title='海妖头入侵',Icon='crosshair',Folder='HaiYaoTou'})
+  local tab=win:Tab({Title='功能',Icon='settings-2'})
+  tab:Toggle({Title='自瞄',Value=false,Callback=function(v)S.aimEnabled=v end})
+  tab:Toggle({Title='透视',Value=false,Callback=function(v)S.espEnabled=v end})
+  tab:Toggle({Title='删除建筑（保留地板/玩家/NPC）',Value=false,Callback=function(v)S.removeBuildings=v end})
+  tab:Toggle({Title='队伍检查',Value=true,Callback=function(v)S.teamCheck=v end})
+  tab:Slider({Title='FOV',Value={Min=60,Max=600,Default=S.fov},Callback=function(v)S.fov=v end})
+  tab:Slider({Title='平滑',Value={Min=0.02,Max=1,Default=S.smooth},Step=0.01,Callback=function(v)S.smooth=v end})
+  tab:Slider({Title='预测',Value={Min=0,Max=0.5,Default=S.prediction},Step=0.01,Callback=function(v)S.prediction=v end})
+  tab:Button({Title='卸载',Callback=function()S.unload()end})
+  return
+ end
+ -- WindUI 拉取失败时的原生兜底按钮；所有开关仍默认关闭。
+ local gui=Instance.new('ScreenGui');gui.Name='HaiYaoTouUI';gui.ResetOnSpawn=false
+ pcall(function()gui.Parent=(gethui and gethui()) or game:GetService('CoreGui')end)
+ if not gui.Parent then gui.Parent=LP:WaitForChild('PlayerGui') end
+ local frame=Instance.new('Frame',gui);frame.Size=UDim2.fromOffset(250,190);frame.Position=UDim2.fromScale(.05,.2);frame.BackgroundColor3=Color3.fromRGB(25,25,32)
+ local title=Instance.new('TextLabel',frame);title.Size=UDim2.new(1,0,0,28);title.Text='海妖头入侵';title.TextColor3=Color3.new(1,1,1);title.BackgroundTransparency=1
+ local function button(text,y,fn)
+  local b=Instance.new('TextButton',frame);b.Size=UDim2.new(1,-12,0,32);b.Position=UDim2.fromOffset(6,y);b.Text=text;b.TextColor3=Color3.new(1,1,1);b.BackgroundColor3=Color3.fromRGB(55,55,65);b.Activated:Connect(fn);return b
+ end
+ local a=button('自瞄：关',34,function()S.aimEnabled=not S.aimEnabled;a.Text='自瞄：'..(S.aimEnabled and '开' or '关')end)
+ local e=button('透视：关',70,function()S.espEnabled=not S.espEnabled;e.Text='透视：'..(S.espEnabled and '开' or '关')end)
+ local r=button('建筑清理：关',106,function()S.removeBuildings=not S.removeBuildings;r.Text='建筑清理：'..(S.removeBuildings and '开' or '关')end)
+ button('卸载',142,function()S.unload()end)
+ table.insert(S.drawings,gui)
+end
 local function cam()return workspace.CurrentCamera end
 local function char(p)return p and p.Character end
 local function hum(c)return c and c:FindFirstChildOfClass('Humanoid')end
@@ -71,7 +104,10 @@ local function unload()
  for _,c in ipairs(S.connections)do pcall(function()c:Disconnect()end)end
  for _,d in pairs(S.esp)do pcall(function()d:Remove()end)end
  S.esp={}
+ for _,o in ipairs(S.drawings)do pcall(function()o:Destroy()end)end
+ S.drawings={}
 end
 S.unload=unload
+pcall(buildUI)
 con(RunService.RenderStepped,function()if not S.unloaded then pcall(clearBuildings);pcall(aim);pcall(esp)end end)
 con(Players.PlayerRemoving,function(p)if S.esp[p]then pcall(function()S.esp[p]:Remove()end);S.esp[p]=nil end end)
