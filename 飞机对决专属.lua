@@ -8,7 +8,7 @@ local LP=Players.LocalPlayer
 local ENV=(getgenv and getgenv()) or _G
 local KEY='__PlaneDuelAssist91523653293303'
 if ENV[KEY] and ENV[KEY].unload then pcall(ENV[KEY].unload) end
-local S={unload=false,connections={},planeEsp=false,missileEsp=false,flareEsp=false,aim=false,teamCheck=true,fov=220,smooth=.2,radar=false,radarRange=6000,planeSpeed=false,speed=260,flight=false,flightSpeed=260,showHud=true,objects={},aimPart='Core'}
+local S={unload=false,connections={},planeEsp=false,missileEsp=false,flareEsp=false,aim=false,bulletTrack=false,teamCheck=true,fov=220,smooth=.2,radar=false,radarRange=6000,planeSpeed=false,speed=260,flight=false,flightSpeed=260,cfFlight=false,showHud=true,objects={},aimPart='Core',keys={}}
 ENV[KEY]=S
 local function con(sig,fn)local c=sig:Connect(fn);table.insert(S.connections,c);return c end
 local function rootOf(m)
@@ -91,9 +91,31 @@ end
 local function localPlaneMotion()
  local p=ownPlane();local r=rootOf(p);if not r then return end
  if S.planeSpeed then r.AssemblyLinearVelocity=r.CFrame.LookVector*S.speed end
- if S.flight then
-  local bv=r:FindFirstChild('__PlaneDuelBV') or Instance.new('BodyVelocity',r);bv.Name='__PlaneDuelBV';bv.MaxForce=Vector3.new(1e6,1e6,1e6);bv.Velocity=r.CFrame.LookVector*S.flightSpeed
- else local bv=r:FindFirstChild('__PlaneDuelBV');if bv then bv:Destroy()end end
+ if S.flight or S.cfFlight then
+  local bv=r:FindFirstChild('__PlaneDuelBV') or Instance.new('BodyVelocity',r);bv.Name='__PlaneDuelBV';bv.MaxForce=Vector3.new(1e7,1e7,1e7)
+  local bg=r:FindFirstChild('__PlaneDuelBG') or Instance.new('BodyGyro',r);bg.Name='__PlaneDuelBG';bg.MaxTorque=Vector3.new(1e7,1e7,1e7);bg.P=30000
+  local cf=cam.CFrame;local dir=cf.LookVector
+  if S.cfFlight then
+   local x=(S.keys[Enum.KeyCode.D] and 1 or 0)-(S.keys[Enum.KeyCode.A] and 1 or 0)
+   local y=(S.keys[Enum.KeyCode.Space] and 1 or 0)-(S.keys[Enum.KeyCode.LeftControl] and 1 or 0)
+   dir=(cf.LookVector+cf.RightVector*x*.65+Vector3.yAxis*y*.65).Unit
+  else dir=r.CFrame.LookVector end
+  bv.Velocity=dir*S.flightSpeed;bg.CFrame=CFrame.lookAt(r.Position,r.Position+dir,cf.UpVector)
+ else
+  local bv=r:FindFirstChild('__PlaneDuelBV');if bv then bv:Destroy()end
+  local bg=r:FindFirstChild('__PlaneDuelBG');if bg then bg:Destroy()end
+ end
+end
+local function bulletTrackStep()
+ if not S.bulletTrack then return end
+ local target=targetPlane();local tr=target and rootOf(target);if not tr then return end
+ local function steer(o)
+  if not o:IsA('BasePart') or not o:IsDescendantOf(workspace) then return end
+  local n=o.Name:lower();if not (n:find('bullet') or n:find('shell') or n:find('projectile') or n:find('tracer')) then return end
+  if (o.Position-tr.Position).Magnitude>5000 then return end
+  local v=o.AssemblyLinearVelocity;local sp=math.max(v.Magnitude,300);o.AssemblyLinearVelocity=(tr.Position-o.Position).Unit*sp
+ end
+ for _,o in ipairs(workspace:GetDescendants()) do pcall(steer,o) end
 end
 local gui=Instance.new('ScreenGui');gui.Name='PlaneDuelAssist';gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true
 local parent;pcall(function()parent=(gethui and gethui()) or game:GetService('CoreGui')end);gui.Parent=parent or LP:WaitForChild('PlayerGui')
@@ -111,5 +133,9 @@ btn('自瞄范围：220',function()S.fov=(S.fov==220 and 350) or (S.fov==350 and
 btn('隐藏面板',function()panel.Visible=false end)
 local open=Instance.new('TextButton',gui);open.Size=UDim2.fromOffset(46,46);open.Position=UDim2.fromScale(.03,.16);open.Text='✈';open.TextScaled=true;open.Visible=false;open.BackgroundColor3=Color3.fromRGB(35,70,110);open.MouseButton1Click:Connect(function()panel.Visible=true;open.Visible=false end)
 con(UIS.InputBegan,function(i,g)if not g and i.KeyCode==Enum.KeyCode.RightShift then panel.Visible=not panel.Visible;open.Visible=not panel.Visible end end)
-con(RunService.RenderStepped,function()if not S.unload then pcall(espStep);pcall(aimStep);pcall(localPlaneMotion)end end)
+con(UIS.InputBegan,function(i,g)if not g then S.keys[i.KeyCode]=true end end)
+con(UIS.InputEnded,function(i)S.keys[i.KeyCode]=nil end)
+toggle('子弹追踪','bulletTrack');toggle('CF驾驶飞行','cfFlight')
+btn('飞机速度：260',function(b)S.speed=(S.speed==260 and 420) or (S.speed==420 and 700) or 260;S.flightSpeed=S.speed;b.Text='飞机速度：'..S.speed end)
+con(RunService.RenderStepped,function()if not S.unload then pcall(espStep);pcall(aimStep);pcall(bulletTrackStep);pcall(localPlaneMotion)end end)
 function S.unload()S.unload=true;for _,c in ipairs(S.connections)do pcall(function()c:Disconnect()end)end;for _,b in pairs(S.objects)do pcall(function()b:Destroy()end)end;pcall(function()gui:Destroy()end)end
