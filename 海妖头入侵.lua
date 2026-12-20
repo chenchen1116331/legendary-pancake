@@ -6,7 +6,7 @@ local LP=Players.LocalPlayer
 local ENV=(getgenv and getgenv()) or _G
 local KEY='__MobileAimEsp'
 if ENV[KEY] and ENV[KEY].unload then pcall(ENV[KEY].unload) end
-local S={aimEnabled=false,espEnabled=false,teamCheck=true,fov=180,smooth=.18,prediction=.08,aimPart='Head',removeBuildings=false,flight=false,flight2=false,flightSpeed=55,vertical=0,speedEnabled=false,speedMode='WalkSpeed',speedValue=24,monsterSpeedEnabled=false,monsterSpeed=32,monsterFlight=false,monsterAim=false,viewMode='默认',showFov=true,showBox=true,showHealth=true,showDistance=true,showTracer=true,showArrow=true,showChams=false,connections={},esp={},guiEsp={},highlights={},drawings={},buildingBackup={},unloaded=false}
+local S={aimEnabled=false,espEnabled=false,teamCheck=true,fov=180,smooth=.18,prediction=.08,aimPart='Head',removeBuildings=false,flight=false,flight2=false,flightSpeed=55,vertical=0,speedEnabled=false,speedMode='WalkSpeed',speedValue=24,monsterSpeedEnabled=false,monsterSpeed=32,monsterFlight=false,monsterAim=false,antenna=false,infiniteSkills=false,infiniteAmmo=false,viewMode='默认',showFov=true,showBox=true,showHealth=true,showDistance=true,showTracer=true,showArrow=true,showChams=false,connections={},esp={},guiEsp={},highlights={},drawings={},buildingBackup={},unloaded=false,espClock=0,espInterval=.08,espBusy=false}
 ENV[KEY]=S
 S._cameraDefaults={cameraMode=LP.CameraMode,minZoom=LP.CameraMinZoomDistance,maxZoom=LP.CameraMaxZoomDistance}
 local restoreBuildings
@@ -24,15 +24,18 @@ local function buildFlightButtons()
   return b
  end
  local up=make('▲',UDim2.fromScale(.86,.42),1);local down=make('▼',UDim2.fromScale(.86,.58),-1)
- local toggle1=make('普通飞行：关',UDim2.fromScale(.72,.78),0)
- local toggle2=make('CF飞行：关',UDim2.fromScale(.88,.78),0)
+ local toggle1=make('普通飞行',UDim2.fromScale(.14,.43),0)
+ local toggle2=make('CF 飞行',UDim2.fromScale(.14,.57),0)
  toggle1.Size=UDim2.fromOffset(120,42);toggle2.Size=UDim2.fromOffset(120,42)
  toggle1.MouseButton1Click:Connect(function()S.flight=not S.flight;if S.flight then S.flight2=false end end)
  toggle2.MouseButton1Click:Connect(function()S.flight2=not S.flight2;if S.flight2 then S.flight=false end end)
  local c=con(RunService.RenderStepped,function()
-  local visible=not S.unloaded;up.Visible=S.flight and visible;down.Visible=S.flight and visible
+  local visible=not S.unloaded and (S.flight or S.flight2)
+  up.Visible=S.flight and visible;down.Visible=S.flight and visible
   toggle1.Visible=visible;toggle2.Visible=visible
-  toggle1.Text='普通飞行：'..(S.flight and '开' or '关');toggle2.Text='CF飞行：'..(S.flight2 and '开' or '关')
+  toggle1.Text='普通飞行  '..(S.flight and '●' or '○');toggle2.Text='CF 飞行  '..(S.flight2 and '●' or '○')
+  toggle1.BackgroundColor3=S.flight and Color3.fromRGB(40,150,95) or Color3.fromRGB(35,35,45)
+  toggle2.BackgroundColor3=S.flight2 and Color3.fromRGB(40,150,95) or Color3.fromRGB(35,35,45)
  end)
  table.insert(S.drawings,gui)
 end
@@ -53,8 +56,9 @@ local function buildUI()
   home:Toggle({Title='海妖/警笛头专属移速',Value=false,Callback=function(v)S.monsterSpeedEnabled=v end})
   home:Slider({Title='怪物移速',Value={Min=8,Max=200,Default=S.monsterSpeed},Step=1,Callback=function(v)S.monsterSpeed=v end})
   home:Toggle({Title='怪物飞行',Value=false,Callback=function(v)S.monsterFlight=v end})
-  home:Toggle({Title='锁定怪物喇叭中杆',Value=false,Callback=function(v)S.monsterAim=v end})
-  home:Button({Title='恢复已清除建筑',Callback=function()restoreBuildings()end})
+  home:Toggle({Title='无限技能',Value=false,Callback=function(v)S.infiniteSkills=v end})
+  home:Toggle({Title='天线显示',Value=false,Callback=function(v)S.antenna=v end})
+  home:Toggle({Title='无限子弹',Value=false,Callback=function(v)S.infiniteAmmo=v end})
   home:Dropdown({Title='视角模式',Values={'默认','强制第三人称','强制第一人称'},Value='默认',Callback=function(v)S.viewMode=v end})
   home:Button({Title='卸载',Callback=function()S.unload()end})
   local tab=win:Tab({Title='自瞄',Icon='crosshair'})
@@ -63,6 +67,7 @@ local function buildUI()
   tab:Slider({Title='FOV',Value={Min=60,Max=600,Default=S.fov},Callback=function(v)S.fov=v end})
   tab:Slider({Title='平滑',Value={Min=0.02,Max=1,Default=S.smooth},Step=0.01,Callback=function(v)S.smooth=v end})
   tab:Slider({Title='预测',Value={Min=0,Max=0.5,Default=S.prediction},Step=0.01,Callback=function(v)S.prediction=v end})
+  tab:Toggle({Title='锁定怪物喇叭中杆',Value=false,Callback=function(v)S.monsterAim=v end})
   local espTab=win:Tab({Title='透视',Icon='eye'})
   espTab:Toggle({Title='透视',Value=false,Callback=function(v)S.espEnabled=v end})
   espTab:Toggle({Title='方框',Value=true,Callback=function(v)S.showBox=v end})
@@ -99,7 +104,8 @@ local function hum(c)return c and c:FindFirstChildOfClass('Humanoid')end
 local function part(c)return c and(c:FindFirstChild(S.aimPart)or c:FindFirstChild('Head')or c:FindFirstChild('HumanoidRootPart'))end
 local monsterAimPart
 local function alive(p)local c=char(p);local h=hum(c);local q=c and (part(c) or (monsterAimPart and monsterAimPart(c)));return c and q and (not h or h.Health>0)end
-local function enemy(p)return p~=LP and alive(p)and(not S.teamCheck or not LP.Team or not p.Team or LP.Team~=p.Team)end
+local function enemy(p)return p~=LP and alive(p)end
+local function aimEnemy(p)return enemy(p) and (not S.teamCheck or not LP.Team or not p.Team or LP.Team~=p.Team)end
 local function isMonsterModel(m)
  if not m or not m:IsA('Model') then return false end
  local n=m.Name:lower()
@@ -182,6 +188,25 @@ local function cameraModeStep()
   LP.CameraMaxZoomDistance=S._cameraDefaults.maxZoom
  end
 end
+local function skillStep()
+ if not S.infiniteSkills then return end
+ local c=char(LP);if not c then return end
+ for _,o in ipairs(c:GetDescendants()) do
+  if o:IsA('NumberValue') or o:IsA('IntValue') then
+   local n=o.Name:lower();if n:find('cooldown') or n:find('cd') or n:find('stamina') or n:find('energy') then pcall(function()o.Value=0 end)end
+  end
+ end
+ for _,n in ipairs({'Cooldown','SkillCooldown','AbilityCooldown','Stamina','Energy'}) do pcall(function()c:SetAttribute(n,0)end) end
+end
+local function ammoStep()
+ if not S.infiniteAmmo then return end
+ local c=char(LP);if not c then return end
+ for _,o in ipairs(c:GetDescendants()) do
+  if o:IsA('IntValue') or o:IsA('NumberValue') then
+   local n=o.Name:lower();if n:find('ammo') or n:find('bullet') or n:find('magazine') or n:find('clip') then pcall(function()o.Value=999 end)end
+  end
+ end
+end
 local function flightStep(dt)
  local c=char(LP);local h=hum(c);local root=c and c:FindFirstChild('HumanoidRootPart');local camera=cam()
  if not root or not h then return end
@@ -236,7 +261,8 @@ local function ensureGuiEsp(p,root)
  local pg=LP:FindFirstChildOfClass('PlayerGui');if not pg then return nil end
  local bill=Instance.new('BillboardGui');bill.Name='HaiYaoESP_'..p.UserId;bill.Size=UDim2.fromOffset(150,70);bill.StudsOffset=Vector3.new(0,3,0);bill.AlwaysOnTop=true;bill.Enabled=false;bill.Adornee=root;bill.Parent=pg
  local label=Instance.new('TextLabel',bill);label.Name='Info';label.Size=UDim2.fromScale(1,1);label.BackgroundTransparency=1;label.TextColor3=Color3.fromRGB(255,80,80);label.TextStrokeTransparency=0;label.TextScaled=true;label.Font=Enum.Font.SourceSansBold
- S.guiEsp[p]=bill;return bill
+ local antenna=Instance.new('Frame',bill);antenna.Name='Antenna';antenna.AnchorPoint=Vector2.new(.5,1);antenna.Position=UDim2.fromScale(.5,0);antenna.Size=UDim2.fromOffset(2,70);antenna.BackgroundColor3=Color3.fromRGB(255,220,70);antenna.Visible=false
+  S.guiEsp[p]=bill;return bill
 end
 local function ensureHighlight(p,c)
  local h=S.highlights[p]
@@ -292,7 +318,7 @@ local function clearBuildings()
 end
 local function nearest()
  local c=cam();local vp=c.ViewportSize;local center=Vector2.new(vp.X/2,vp.Y/2);local best,bd=nil,S.fov
-  for _,p in ipairs(Players:GetPlayers())do if enemy(p)then local q=aimPartForCharacter(char(p));if q then local pos,on=c:WorldToViewportPoint(q.Position+(q.AssemblyLinearVelocity or Vector3.zero)*S.prediction);if on then local d=(Vector2.new(pos.X,pos.Y)-center).Magnitude;if d<bd then best,bd=p,d end end end end end
+   for _,p in ipairs(Players:GetPlayers())do if aimEnemy(p)then local q=aimPartForCharacter(char(p));if q then local pos,on=c:WorldToViewportPoint(q.Position+(q.AssemblyLinearVelocity or Vector3.zero)*S.prediction);if on then local d=(Vector2.new(pos.X,pos.Y)-center).Magnitude;if d<bd then best,bd=p,d end end end end end
  return best
 end
 local function aim()
@@ -303,20 +329,26 @@ local function aim()
  local q=aimPartForCharacter(char(p));if not q then return end
  local target=q.Position+(q.AssemblyLinearVelocity or Vector3.zero)*S.prediction;c.CFrame=c.CFrame:Lerp(CFrame.lookAt(c.CFrame.Position,target),S.smooth)
 end
-local function esp()
- local seen={}
+ local function esp()
+  if S.espBusy then return end
+  local now=os.clock()
+  if now-S.espClock<S.espInterval then return end
+  S.espClock=now
+  S.espBusy=true
+  local seen={}
  for _,p in ipairs(Players:GetPlayers()) do
   seen[p]=true
   local e=S.esp[p]; local c=char(p); local q=c and part(c)
-  if not S.espEnabled or not enemy(p) or not q then
+  if not S.espEnabled or not alive(p) or not q then
    if e then for _,d in pairs(e) do pcall(function() d.Visible=false end) end end
    hideGuiEsp(p)
   else
    local root=c:FindFirstChild('HumanoidRootPart') or q
    local gui=ensureGuiEsp(p,root); local hi=ensureHighlight(p,c)
    local v,on=cam():WorldToViewportPoint(q.Position)
-   if gui then gui.Enabled=true;gui.Info.Text=p.Name..(S.showDistance and (' '..math.floor((cam().CFrame.Position-q.Position).Magnitude/3)..'m') or '') end
-   if hi then hi.Enabled=S.showChams or S.espEnabled end
+   local color=(LP.Team and p.Team and LP.Team==p.Team) and Color3.fromRGB(80,170,255) or Color3.fromRGB(255,75,75)
+   if gui then gui.Enabled=true;gui.Info.Text=p.Name..(S.showDistance and (' '..math.floor((cam().CFrame.Position-q.Position).Magnitude/3)..'m') or '');gui.Info.TextColor3=color;gui.Antenna.Visible=S.antenna end
+   if hi then hi.Enabled=S.showChams end
    if not S.esp[p] and Drawing then
     local t=Drawing.new('Text');t.Size=13;t.Center=true;t.Outline=true
     local b=Drawing.new('Square');b.Thickness=1;b.Filled=false
@@ -327,8 +359,8 @@ local function esp()
     local top=c:FindFirstChild('Head') or q
     local _,bot=cam():WorldToViewportPoint(root.Position);local _,head=cam():WorldToViewportPoint(top.Position)
     local height=math.max(12,math.abs(bot.Y-head.Y)*2);local width=height*.55
-    e.text.Visible=true;e.text.Position=Vector2.new(v.X,v.Y-25);e.text.Text=p.Name;e.text.Color=Color3.new(1,.2,.2)
-    e.box.Visible=S.showBox;e.box.Position=Vector2.new(v.X-width/2,head.Y);e.box.Size=Vector2.new(width,height);e.box.Color=Color3.new(1,.2,.2)
+    e.text.Visible=true;e.text.Position=Vector2.new(v.X,v.Y-25);e.text.Text=p.Name;e.text.Color=color
+    e.box.Visible=S.showBox;e.box.Position=Vector2.new(v.X-width/2,head.Y);e.box.Size=Vector2.new(width,height);e.box.Color=color
     e.line.Visible=S.showTracer;e.line.From=Vector2.new(cam().ViewportSize.X/2,cam().ViewportSize.Y);e.line.To=Vector2.new(v.X,bot.Y);e.line.Color=e.box.Color
     local hp=hum(c);local ratio=hp and math.clamp(hp.Health/math.max(hp.MaxHealth,1),0,1) or 0
     e.health.Visible=S.showHealth;e.health.From=Vector2.new(v.X-width/2-4,bot.Y);e.health.To=Vector2.new(v.X-width/2-4,bot.Y-height*ratio);e.health.Color=Color3.new(0,1,0)
@@ -336,8 +368,9 @@ local function esp()
   end
  end
  for p in pairs(S.guiEsp) do if not seen[p] then hideGuiEsp(p) end end
- for p in pairs(S.highlights) do if not seen[p] then pcall(function() S.highlights[p]:Destroy() end);S.highlights[p]=nil end end
- end
+  for p in pairs(S.highlights) do if not seen[p] then pcall(function() S.highlights[p]:Destroy() end);S.highlights[p]=nil end end
+  S.espBusy=false
+  end
  local function unload()
  S.unloaded=true
  pcall(function()
@@ -358,5 +391,5 @@ end
 S.unload=unload
 pcall(buildUI)
 pcall(buildFlightButtons)
-con(RunService.RenderStepped,function(dt)if not S.unloaded then pcall(clearBuildings);pcall(cameraModeStep);pcall(speedStep,dt);pcall(flightStep,dt);pcall(fovCircle);pcall(aim);pcall(esp)end end)
+con(RunService.RenderStepped,function(dt)if not S.unloaded then pcall(clearBuildings);pcall(cameraModeStep);pcall(speedStep,dt);pcall(skillStep);pcall(ammoStep);pcall(flightStep,dt);pcall(fovCircle);pcall(aim);pcall(esp)end end)
 con(Players.PlayerRemoving,function(p)if S.esp[p]then pcall(function()S.esp[p]:Remove()end);S.esp[p]=nil end end)
