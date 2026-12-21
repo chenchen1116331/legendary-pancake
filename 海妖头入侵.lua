@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
@@ -33,12 +34,13 @@ local DEFAULT_CONFIG = {
     aimFov = 180, aimSmooth = 0.18,
     aimOffsetY = 12, aimPart = "HornRoot",
     homingStrength = 0.35,
+    trackProjectiles = false,
     predictStrength = 1.0,
     damageValue = 100,
 }
 local PERSIST_KEYS = {
     "aimFov", "aimSmooth", "aimOffsetY", "aimPart",
-    "homingStrength", "predictStrength", "showName",
+    "homingStrength", "predictStrength", "trackProjectiles", "showName",
     "showDistance", "showHealth", "showLine", "showBox",
     "showMonsters", "showPlayers",
 }
@@ -130,10 +132,31 @@ local strongLockTarget = nil
 local previewState = nil
 local previewAngle = 0
 local lastPositions = {}
+local consoleLines, CONSOLE_MAX = {}, 120
+local REMOTE_CONFIG_URL = ""
 
 local function track(d) table.insert(drawings, d); return d end
 local function safeSet(obj, prop, val) pcall(function() obj[prop] = val end) end
 local function lower(s) return (s or ""):lower() end
+
+local consoleBox
+local function consoleLog(level, text)
+    local line = string.format("[%s][%s] %s", os.date("%H:%M:%S"), tostring(level), tostring(text))
+    table.insert(consoleLines, line)
+    while #consoleLines > CONSOLE_MAX do table.remove(consoleLines, 1) end
+    print("[小法师] " .. line)
+    if consoleBox and consoleBox.Parent then consoleBox.Text = table.concat(consoleLines, "\n"); consoleBox.CursorPosition = -1 end
+end
+local function tryRemoteConfig(url)
+    url = tostring(url or REMOTE_CONFIG_URL or "")
+    if url == "" then consoleLog("INFO", "未设置远程配置地址"); return false end
+    local ok, body = pcall(function() return HttpService:GetAsync(url, true) end)
+    if not ok then consoleLog("ERROR", "联网失败: " .. tostring(body)); return false end
+    local parsed, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if not parsed or type(data) ~= "table" then consoleLog("ERROR", "远程响应不是有效 JSON"); return false end
+    for _, key in ipairs(PERSIST_KEYS) do if data[key] ~= nil then config[key] = data[key] end end
+    saveConfig(config); consoleLog("INFO", "远程配置已加载"); return true
+end
 
 local function isSceneProp(model)
     if not model then return false end
@@ -491,8 +514,8 @@ gui.Parent = LP:WaitForChild("PlayerGui")
 
 local midScroll
 local root = Instance.new("Frame")
-root.Size = UDim2.new(0, 1100, 0, 700)
-root.Position = UDim2.new(0.5, -550, 0.5, -350)
+root.Size = UDim2.new(0, 980, 0, 620)
+root.Position = UDim2.new(0.5, -490, 0.5, -310)
 root.BackgroundTransparency = 1
 root.Active = false
 root.Draggable = false -- 禁止拖动，固定在屏幕中央
@@ -530,6 +553,24 @@ shellGradient.Transparency = NumberSequence.new({
     NumberSequenceKeypoint.new(1, 0.28),
 })
 shellGradient.Parent = glassShell
+
+-- 3D-Float 原版结构：左侧导航 + 右侧单一内容舞台 + 背景壁纸层。
+local wallpaperStage = Instance.new("Frame")
+wallpaperStage.Name = "WallpaperStage"
+wallpaperStage.Size = UDim2.fromScale(1, 1)
+wallpaperStage.BackgroundColor3 = Color3.fromRGB(30, 62, 70)
+wallpaperStage.BackgroundTransparency = 0.72
+wallpaperStage.BorderSizePixel = 0
+wallpaperStage.ZIndex = 1
+wallpaperStage.Parent = root
+local stageCorner = Instance.new("UICorner")
+stageCorner.CornerRadius = UDim.new(0, 26)
+stageCorner.Parent = wallpaperStage
+local stageGradient = Instance.new("UIGradient")
+stageGradient.Color = ColorSequence.new(Color3.fromRGB(73, 184, 160), Color3.fromRGB(87, 57, 135))
+stageGradient.Rotation = 125
+stageGradient.Transparency = NumberSequence.new(0.72)
+stageGradient.Parent = wallpaperStage
 local rootLimit = Instance.new("UISizeConstraint")
 rootLimit.MinSize = Vector2.new(600, 360)
 rootLimit.MaxSize = Vector2.new(1100, 760)
@@ -605,8 +646,8 @@ end)
 
 local panels = {}
 local function selectTab(which)
-    -- 当前布局为五栏同时展开；顶部标签仅用于高亮，不再隐藏其它分类。
-    for _, p in pairs(panels) do p.Visible = true end
+    -- 3D-Float 风格：一次只显示右侧一个内容页，避免功能重叠。
+    for key, p in pairs(panels) do p.Visible = key == which end
     for _, b in ipairs(tabs) do b.BackgroundColor3 = C.btn end
     if which == "visual" then tabVisual.BackgroundColor3 = C.toggleOn elseif which == "combat" then tabCombat.BackgroundColor3 = C.toggleOn elseif which == "model" then tabModel.BackgroundColor3 = C.toggleOn elseif which == "move" then tabMove.BackgroundColor3 = C.toggleOn elseif which == "settings" then tabSettings.BackgroundColor3 = C.toggleOn end
 end
@@ -615,6 +656,42 @@ tabCombat.MouseButton1Click:Connect(function() selectTab("combat") end)
 tabModel.MouseButton1Click:Connect(function() selectTab("model") end)
 tabMove.MouseButton1Click:Connect(function() selectTab("move"); task.defer(function() if midScroll then midScroll.CanvasPosition = Vector2.new(0, 600) end end) end)
 tabSettings.MouseButton1Click:Connect(function() selectTab("settings"); task.defer(function() if midScroll then midScroll.CanvasPosition = Vector2.new(0, 0) end end) end)
+
+local sideBar = Instance.new("Frame")
+sideBar.Name = "GlassSidebar"
+sideBar.Size = UDim2.new(0, 170, 0, 500)
+sideBar.Position = UDim2.new(0, 16, 0, 68)
+sideBar.BackgroundColor3 = Color3.fromRGB(13, 22, 34)
+sideBar.BackgroundTransparency = 0.18
+sideBar.BorderSizePixel = 0
+sideBar.ZIndex = 35
+sideBar.Parent = root
+local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 20); sideCorner.Parent = sideBar
+local sideStroke = Instance.new("UIStroke"); sideStroke.Color = Color3.fromRGB(160, 235, 220); sideStroke.Transparency = 0.55; sideStroke.Parent = sideBar
+local sideTitle = Instance.new("TextLabel")
+sideTitle.Size = UDim2.new(1, -24, 0, 44); sideTitle.Position = UDim2.fromOffset(12, 12)
+sideTitle.BackgroundTransparency = 1; sideTitle.Text = "AETHER\nCONTROL"
+sideTitle.TextColor3 = C.text; sideTitle.Font = Enum.Font.GothamBold; sideTitle.TextSize = 16
+sideTitle.TextXAlignment = Enum.TextXAlignment.Left; sideTitle.Parent = sideBar
+local sideLayout = Instance.new("UIListLayout")
+sideLayout.Padding = UDim.new(0, 8); sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+sideLayout.Parent = sideBar
+local sidePad = Instance.new("UIPadding"); sidePad.PaddingTop = UDim.new(0, 74); sidePad.Parent = sideBar
+for _, data in ipairs({{"visual", "◈ 视觉"}, {"combat", "✦ 战斗"}, {"model", "◇ 模型"}, {"move", "↗ 移动"}, {"settings", "⚙ 设置"}}) do
+    local key, label = data[1], data[2]
+    local b = Instance.new("TextButton")
+    b.Name = "Side_" .. key; b.Size = UDim2.new(1, -20, 0, 42)
+    b.BackgroundColor3 = Color3.fromRGB(35, 48, 64); b.BackgroundTransparency = 0.2
+    b.Text = label; b.TextColor3 = C.text; b.Font = Enum.Font.GothamBold; b.TextSize = 12
+    b.ZIndex = 36; b.Parent = sideBar
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 11); bc.Parent = b
+    b.MouseButton1Click:Connect(function()
+        for _, other in ipairs(sideBar:GetChildren()) do if other:IsA("TextButton") then other.BackgroundColor3 = Color3.fromRGB(35, 48, 64) end end
+        b.BackgroundColor3 = C.toggleOn
+        selectTab(key)
+    end)
+end
+task.defer(function() selectTab("visual") end)
 
 -- 右下角拖拽柄：窗口可自由伸缩。
 local resizeHandle = Instance.new("TextButton")
@@ -669,50 +746,13 @@ local panelM = makePanel(216, 250, "战斗分类", "自瞄 / 强锁 / 预判")
 local panelR = makePanel(472, 280, "模型分类", "查看 / 预览 / 复制代码")
 local panelMove = makePanel(0, 250, "移动工具", "飞行 / 移速 / 场景")
 local panelSettings = makePanel(256, 210, "设置中心", "界面 / 动画 / 快捷操作")
--- 五个分类固定展开，互不复用同一面板。
-panelL.Position = UDim2.new(0, 0, 0, 68); panelM.Position = UDim2.new(0, 220, 0, 68); panelR.Position = UDim2.new(0, 480, 0, 68)
-panelMove.Position = UDim2.new(0, 0, 0, 420); panelSettings.Position = UDim2.new(0, 260, 0, 420)
-panelL.Size = UDim2.new(0, 210, 0, 320); panelM.Size = UDim2.new(0, 250, 0, 320); panelR.Size = UDim2.new(0, 280, 0, 320)
-panelMove.Size = UDim2.new(0, 250, 0, 260); panelSettings.Size = UDim2.new(0, 210, 0, 260)
-panels.visual, panels.combat, panels.model, panels.move, panels.settings = panelL, panelM, panelR, panelMove, panelSettings
-for _, p in pairs(panels) do p.Visible = true end
-selectTab("visual")
-
--- 液态玻璃风格底部导航栏
-local bottomTabs = Instance.new("Frame")
-bottomTabs.Name = "LiquidBottomTabs"
-bottomTabs.Size = UDim2.new(1, -32, 0, 42)
-bottomTabs.Position = UDim2.new(0, 16, 1, -50)
-bottomTabs.BackgroundTransparency = 1
-bottomTabs.ZIndex = 40
-bottomTabs.Parent = root
-local bottomLayout = Instance.new("UIListLayout")
-bottomLayout.FillDirection = Enum.FillDirection.Horizontal
-bottomLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-bottomLayout.Padding = UDim.new(0, 7)
-bottomLayout.Parent = bottomTabs
-for _, data in ipairs({{"visual", "视觉"}, {"combat", "战斗"}, {"model", "模型"}, {"move", "移动"}, {"settings", "设置"}}) do
-    local key, label = data[1], data[2]
-    local b = Instance.new("TextButton")
-    b.Name = "Bottom_" .. key
-    b.Size = UDim2.new(0.2, -6, 1, 0)
-    b.BackgroundColor3 = C.btn
-    b.BackgroundTransparency = 0.08
-    b.Text = label
-    b.TextColor3 = C.text
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 10
-    b.ZIndex = 41
-    b.Parent = bottomTabs
-    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 12); bc.Parent = b
-    b.MouseButton1Click:Connect(function()
-        for _, other in ipairs(bottomTabs:GetChildren()) do
-            if other:IsA("TextButton") then other.BackgroundColor3 = C.btn end
-        end
-        b.BackgroundColor3 = C.toggleOn
-        selectTab(key)
-    end)
+-- 参考 3D-Float：左侧导航 + 右侧单一内容舞台，五页不再互相重叠。
+for _, p in ipairs({panelL, panelM, panelR, panelMove, panelSettings}) do
+    p.Position = UDim2.new(0, 202, 0, 68)
+    p.Size = UDim2.new(0, 758, 0, 500)
 end
+panels.visual, panels.combat, panels.model, panels.move, panels.settings = panelL, panelM, panelR, panelMove, panelSettings
+for _, p in pairs(panels) do p.Visible = false end
 
 -- 左栏
 local listL = Instance.new("Frame")
@@ -805,7 +845,8 @@ local layAim = Instance.new("UIListLayout"); layAim.Padding = UDim.new(0, 4); la
 makeToggle(aimToggleFrame, "自瞄（仅锁海妖）", "aimbot", 1, true)
 makeToggle(aimToggleFrame, "强锁（FOV中心最近死锁）", "strongLock", 2, true)
 makeToggle(aimToggleFrame, "自追模式（弹道锁海妖）", "homing", 3, true)
-makeToggle(aimToggleFrame, "显示 FOV 圈", "showFov", 4, true)
+makeToggle(aimToggleFrame, "弹道追踪（本地物理）", "trackProjectiles", 4, true)
+makeToggle(aimToggleFrame, "显示 FOV 圈", "showFov", 5, true)
 
 makeSlider(midScroll, "FOV 半径", "圈内目标才生效：屏幕中心到准星半径像素", 40, 600, config.aimFov, 164, function(v) config.aimFov = math.floor(v) end, true)
 makeSlider(midScroll, "平滑强度 (0.01~10)", "算法：α=1-e^(-强度×Δt×60)，越大越快，10≈瞬锁", 0.01, 10.0, config.aimSmooth, 218, function(v) config.aimSmooth = v end, false)
@@ -898,6 +939,33 @@ fixedInfo.Size = UDim2.new(1, -16, 0, 60); fixedInfo.Position = UDim2.new(0, 8, 
 fixedInfo.BackgroundTransparency = 1; fixedInfo.Text = "窗口：固定居中\n层级：最高显示\n分类：五栏独立展开\n拖动：已关闭"
 fixedInfo.TextColor3 = C.textDim; fixedInfo.Font = Enum.Font.Gotham; fixedInfo.TextSize = 10
 fixedInfo.TextXAlignment = Enum.TextXAlignment.Left; fixedInfo.Parent = panelSettings
+
+local remoteUrlBox = Instance.new("TextBox")
+remoteUrlBox.Size = UDim2.new(1, -16, 0, 30); remoteUrlBox.Position = UDim2.new(0, 8, 0, 188)
+remoteUrlBox.BackgroundColor3 = Color3.fromRGB(15, 20, 30); remoteUrlBox.TextColor3 = C.text
+remoteUrlBox.PlaceholderText = "HTTPS 远程 JSON 配置地址（可选）"; remoteUrlBox.Text = REMOTE_CONFIG_URL
+remoteUrlBox.ClearTextOnFocus = false; remoteUrlBox.Font = Enum.Font.Code; remoteUrlBox.TextSize = 10
+remoteUrlBox.Parent = panelSettings
+local rub = Instance.new("UICorner"); rub.CornerRadius = UDim.new(0, 7); rub.Parent = remoteUrlBox
+local remoteLoadBtn = Instance.new("TextButton")
+remoteLoadBtn.Size = UDim2.new(0.48, -4, 0, 28); remoteLoadBtn.Position = UDim2.new(0, 8, 0, 226)
+remoteLoadBtn.BackgroundColor3 = C.btn; remoteLoadBtn.TextColor3 = C.text; remoteLoadBtn.Text = "加载远程配置"
+remoteLoadBtn.Font = Enum.Font.GothamBold; remoteLoadBtn.TextSize = 10; remoteLoadBtn.Parent = panelSettings
+local rlbc = Instance.new("UICorner"); rlbc.CornerRadius = UDim.new(0, 7); rlbc.Parent = remoteLoadBtn
+remoteLoadBtn.MouseButton1Click:Connect(function() REMOTE_CONFIG_URL = remoteUrlBox.Text; tryRemoteConfig(REMOTE_CONFIG_URL) end)
+local clearConsoleBtn = Instance.new("TextButton")
+clearConsoleBtn.Size = UDim2.new(0.48, -4, 0, 28); clearConsoleBtn.Position = UDim2.new(0.52, 0, 0, 226)
+clearConsoleBtn.BackgroundColor3 = C.btn; clearConsoleBtn.TextColor3 = C.text; clearConsoleBtn.Text = "清空控制台"
+clearConsoleBtn.Font = Enum.Font.GothamBold; clearConsoleBtn.TextSize = 10; clearConsoleBtn.Parent = panelSettings
+local cccb = Instance.new("UICorner"); cccb.CornerRadius = UDim.new(0, 7); cccb.Parent = clearConsoleBtn
+clearConsoleBtn.MouseButton1Click:Connect(function() consoleLines = {}; if consoleBox then consoleBox.Text = "" end end)
+consoleBox = Instance.new("TextBox")
+consoleBox.Size = UDim2.new(1, -16, 0, 150); consoleBox.Position = UDim2.new(0, 8, 0, 264)
+consoleBox.BackgroundColor3 = Color3.fromRGB(8, 12, 18); consoleBox.TextColor3 = Color3.fromRGB(185, 245, 215)
+consoleBox.Text = "[控制台] 等待日志..."; consoleBox.MultiLine = true; consoleBox.TextWrapped = false
+consoleBox.TextXAlignment = Enum.TextXAlignment.Left; consoleBox.TextYAlignment = Enum.TextYAlignment.Top
+consoleBox.ClearTextOnFocus = false; consoleBox.Font = Enum.Font.Code; consoleBox.TextSize = 9; consoleBox.Parent = panelSettings
+local cbc2 = Instance.new("UICorner"); cbc2.CornerRadius = UDim.new(0, 8); cbc2.Parent = consoleBox
 
 -- 右栏
 local previewFrame = Instance.new("ViewportFrame")
@@ -1474,19 +1542,34 @@ local function applyHomingToProjectile(part, targetPos)
 end
 
 local function updateHoming()
-    if not config.homing then return end
+    if not (config.homing and config.trackProjectiles) then return end
     local _, pt = getStrongLockTarget()
     if not pt then return end
     local char = LP.Character
     local origin = char and char:FindFirstChild("HumanoidRootPart") and char.HumanoidRootPart.Position or Camera.CFrame.Position
-    local nearestProj, nearestDist = nil, 220
+    local nearestProj, nearestDist = nil, 260
+    local bestTargetDist = math.huge
     for _, d in ipairs(Workspace:GetDescendants()) do
         if d:IsA("BasePart") and isProjectile(d) then
             local dist = (d.Position - origin).Magnitude
-            if dist < nearestDist then nearestDist = dist; nearestProj = d end
+            local targetDist = (d.Position - pt).Magnitude
+            if dist < nearestDist and targetDist < bestTargetDist then nearestDist = dist; bestTargetDist = targetDist; nearestProj = d end
         end
     end
     if nearestProj then applyHomingToProjectile(nearestProj, pt) end
+end
+
+local function installRemoteDiagnostics()
+    local net = ReplicatedStorage and ReplicatedStorage:FindFirstChild("_Net")
+    if not net then return end
+    for _, name in ipairs({"AimAll", "ShotFar", "SirenThrow", "RocketStick", "Boom", "ContractFx"}) do
+        local ev = net:FindFirstChild(name)
+        if ev and ev:IsA("RemoteEvent") or ev and ev:IsA("UnreliableRemoteEvent") then
+            ev.OnClientEvent:Connect(function(...)
+                consoleLog("NET", name .. " 收到事件（仅记录，不修改服务器数据）")
+            end)
+        end
+    end
 end
 
 -- ===== 主渲染 =====
@@ -1496,6 +1579,8 @@ local function render(dt)
     if root and root.Visible then
         -- 固定位置但保留轻微 3D 呼吸感，不响应拖动。
         root.Rotation = math.sin(uiPhase * 0.55) * 0.7
+        rootScale.Scale = 1 + math.sin(uiPhase * 0.8) * 0.008
+        wallpaperStage.Position = UDim2.fromOffset(math.sin(uiPhase * 0.4) * 2, math.cos(uiPhase * 0.35) * 2)
         if glassShell then
             shellStroke.Transparency = 0.30 + math.sin(uiPhase * 1.2) * 0.05
             shellGradient.Offset = Vector2.new(math.sin(uiPhase * 0.16) * 0.06, 0)
@@ -1611,7 +1696,8 @@ connections[#connections + 1] = RunService.RenderStepped:Connect(function()
     local now = os.clock()
     local dt = math.clamp(now - lastFrame, 0.001, 0.05)
     lastFrame = now
-    render(dt)
+    local ok, err = xpcall(function() render(dt) end, debug.traceback)
+    if not ok then consoleLog("ERROR", err) end
 end)
 
 connections[#connections + 1] = Players.PlayerRemoving:Connect(function(player)
@@ -1622,8 +1708,9 @@ end)
 
 refreshSirenList()
 rebuildListUI()
+installRemoteDiagnostics()
 
 _G.XiaoFaShiESP = { cleanup = cleanup, config = config }
 if getgenv then getgenv().XiaoFaShiESP = _G.XiaoFaShiESP end
 task.defer(playOpenAnimation) -- 启动时自动播放一次缩放入场动画
-print("[小法师 通用 v8.0] 已加载：新旧海妖兼容 / 启动默认关功能 / 强锁 / 预测 / 自动海妖透视")
+consoleLog("INFO", "已加载：新旧海妖兼容 / 侧栏 UI / 远程配置 / 错误控制台")
