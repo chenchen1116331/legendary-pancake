@@ -486,16 +486,50 @@ gui.Name = "XiaoFaShi_Suite"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.IgnoreGuiInset = true
+gui.DisplayOrder = 1000000 -- 保证脚本界面位于其他界面之上
 gui.Parent = LP:WaitForChild("PlayerGui")
 
 local midScroll
 local root = Instance.new("Frame")
-root.Size = UDim2.new(0, 760, 0, 480)
-root.Position = UDim2.new(0.5, -380, 0.5, -240)
+root.Size = UDim2.new(0, 1100, 0, 700)
+root.Position = UDim2.new(0.5, -550, 0.5, -350)
 root.BackgroundTransparency = 1
-root.Active = true
-root.Draggable = true
+root.Active = false
+root.Draggable = false -- 禁止拖动，固定在屏幕中央
 root.Parent = gui
+local rootScale = Instance.new("UIScale")
+rootScale.Scale = 0.82
+rootScale.Parent = root
+
+-- 3D-Float 风格：单层液态玻璃底壳，所有功能卡片在同一空间内展开。
+local glassShell = Instance.new("Frame")
+glassShell.Name = "LiquidGlassShell"
+glassShell.Size = UDim2.fromScale(1, 1)
+glassShell.BackgroundColor3 = Color3.fromRGB(22, 28, 38)
+glassShell.BackgroundTransparency = 0.12
+glassShell.BorderSizePixel = 0
+glassShell.ZIndex = 0
+glassShell.Parent = root
+local shellCorner = Instance.new("UICorner")
+shellCorner.CornerRadius = UDim.new(0, 26)
+shellCorner.Parent = glassShell
+local shellStroke = Instance.new("UIStroke")
+shellStroke.Color = Color3.fromRGB(170, 255, 228)
+shellStroke.Transparency = 0.35
+shellStroke.Thickness = 1.5
+shellStroke.Parent = glassShell
+local shellGradient = Instance.new("UIGradient")
+shellGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(42, 58, 78)),
+    ColorSequenceKeypoint.new(0.52, Color3.fromRGB(20, 28, 42)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(38, 26, 62)),
+})
+shellGradient.Rotation = 28
+shellGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 0.08),
+    NumberSequenceKeypoint.new(1, 0.28),
+})
+shellGradient.Parent = glassShell
 local rootLimit = Instance.new("UISizeConstraint")
 rootLimit.MinSize = Vector2.new(600, 360)
 rootLimit.MaxSize = Vector2.new(1100, 760)
@@ -517,8 +551,24 @@ miniBtn.Parent = gui
 local miniCorner = Instance.new("UICorner"); miniCorner.CornerRadius = UDim.new(1, 0); miniCorner.Parent = miniBtn
 local miniStroke = Instance.new("UIStroke"); miniStroke.Color = C.accent; miniStroke.Thickness = 1.5; miniStroke.Parent = miniBtn
 
-local function minimizeUI() root.Visible = false; miniBtn.Visible = true end
-local function restoreUI() root.Visible = true; miniBtn.Visible = false end
+local animating = false
+local function playOpenAnimation()
+    if animating then return end
+    animating = true
+    root.Visible = true
+    rootScale.Scale = 0.82
+    local tw = TweenService:Create(rootScale, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1})
+    tw.Completed:Connect(function() animating = false end)
+    tw:Play()
+end
+local function minimizeUI()
+    if animating then return end
+    animating = true
+    local tw = TweenService:Create(rootScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Scale = 0.82})
+    tw.Completed:Connect(function() root.Visible = false; miniBtn.Visible = true; animating = false end)
+    tw:Play()
+end
+local function restoreUI() miniBtn.Visible = false; playOpenAnimation() end
 miniBtn.MouseButton1Click:Connect(restoreUI)
 
 -- 顶部中央操作区：缩小/卸载不再占用左侧功能栏。
@@ -526,7 +576,7 @@ local topActions = Instance.new("Frame")
 topActions.Size = UDim2.new(0, 300, 0, 30); topActions.Position = UDim2.new(0.5, -150, 0, 6)
 topActions.BackgroundTransparency = 1; topActions.ZIndex = 20; topActions.Parent = root
 local tabBar = Instance.new("Frame")
-tabBar.Size = UDim2.new(1, -24, 0, 32); tabBar.Position = UDim2.new(0, 12, 0, 36); tabBar.BackgroundTransparency = 1; tabBar.ZIndex = 20; tabBar.Parent = root
+tabBar.Size = UDim2.new(1, -24, 0, 32); tabBar.Position = UDim2.new(0, 12, 0, 36); tabBar.BackgroundTransparency = 1; tabBar.ZIndex = 20; tabBar.Visible = false; tabBar.Parent = root
 local tabLayout = Instance.new("UIListLayout"); tabLayout.FillDirection = Enum.FillDirection.Horizontal; tabLayout.Padding = UDim.new(0, 5); tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center; tabLayout.Parent = tabBar
 local tabs = {}
 local function makeTab(label)
@@ -538,23 +588,26 @@ local tabCombat = makeTab("战斗")
 local tabModel = makeTab("模型代码")
 local tabMove = makeTab("移动工具")
 local tabSettings = makeTab("设置")
-local topMin = Instance.new("TextButton"); topMin.Size = UDim2.new(0.48, 0, 1, 0); topMin.Text = "缩小"; topMin.TextColor3 = C.text; topMin.BackgroundColor3 = C.btn; topMin.Font = Enum.Font.GothamBold; topMin.TextSize = 11; topMin.Parent = topActions
+local topMin = Instance.new("TextButton"); topMin.Size = UDim2.new(0.31, 0, 1, 0); topMin.Text = "缩小"; topMin.TextColor3 = C.text; topMin.BackgroundColor3 = C.btn; topMin.Font = Enum.Font.GothamBold; topMin.TextSize = 11; topMin.Parent = topActions
 local topMinCorner = Instance.new("UICorner"); topMinCorner.CornerRadius = UDim.new(0, 7); topMinCorner.Parent = topMin
-local topUnload = Instance.new("TextButton"); topUnload.Size = UDim2.new(0.48, 0, 1, 0); topUnload.Position = UDim2.new(0.52, 0, 0, 0); topUnload.Text = "删除脚本 UI"; topUnload.TextColor3 = Color3.new(1,1,1); topUnload.BackgroundColor3 = C.danger; topUnload.Font = Enum.Font.GothamBold; topUnload.TextSize = 11; topUnload.Parent = topActions
+local topAnim = Instance.new("TextButton"); topAnim.Size = UDim2.new(0.31, 0, 1, 0); topAnim.Position = UDim2.new(0.345, 0, 0, 0); topAnim.Text = "入场动画"; topAnim.TextColor3 = C.text; topAnim.BackgroundColor3 = C.toggleOn; topAnim.Font = Enum.Font.GothamBold; topAnim.TextSize = 11; topAnim.Parent = topActions
+local topAnimCorner = Instance.new("UICorner"); topAnimCorner.CornerRadius = UDim.new(0, 7); topAnimCorner.Parent = topAnim
+local topUnload = Instance.new("TextButton"); topUnload.Size = UDim2.new(0.31, 0, 1, 0); topUnload.Position = UDim2.new(0.69, 0, 0, 0); topUnload.Text = "删除脚本 UI"; topUnload.TextColor3 = Color3.new(1,1,1); topUnload.BackgroundColor3 = C.danger; topUnload.Font = Enum.Font.GothamBold; topUnload.TextSize = 11; topUnload.Parent = topActions
 local topUnloadCorner = Instance.new("UICorner"); topUnloadCorner.CornerRadius = UDim.new(0, 7); topUnloadCorner.Parent = topUnload
 local moveCategory = Instance.new("TextButton")
 moveCategory.Size = UDim2.new(0, 74, 0, 24); moveCategory.Position = UDim2.new(0, -82, 0, 3); moveCategory.Text = "移动工具"; moveCategory.TextColor3 = C.text; moveCategory.BackgroundColor3 = C.btn; moveCategory.Font = Enum.Font.GothamBold; moveCategory.TextSize = 10; moveCategory.Parent = topActions
 local moveCategoryCorner = Instance.new("UICorner"); moveCategoryCorner.CornerRadius = UDim.new(0, 7); moveCategoryCorner.Parent = moveCategory
 topMin.MouseButton1Click:Connect(minimizeUI)
+topAnim.MouseButton1Click:Connect(playOpenAnimation)
 moveCategory.MouseButton1Click:Connect(function()
     midScroll.CanvasPosition = Vector2.new(0, math.max(0, midScroll.AbsoluteCanvasSize.Y - midScroll.AbsoluteSize.Y))
 end)
 
 local panels = {}
 local function selectTab(which)
-    for _, p in pairs(panels) do p.Visible = false end
+    -- 当前布局为五栏同时展开；顶部标签仅用于高亮，不再隐藏其它分类。
+    for _, p in pairs(panels) do p.Visible = true end
     for _, b in ipairs(tabs) do b.BackgroundColor3 = C.btn end
-    if panels[which] then panels[which].Visible = true end
     if which == "visual" then tabVisual.BackgroundColor3 = C.toggleOn elseif which == "combat" then tabCombat.BackgroundColor3 = C.toggleOn elseif which == "model" then tabModel.BackgroundColor3 = C.toggleOn elseif which == "move" then tabMove.BackgroundColor3 = C.toggleOn elseif which == "settings" then tabSettings.BackgroundColor3 = C.toggleOn end
 end
 tabVisual.MouseButton1Click:Connect(function() selectTab("visual") end)
@@ -565,7 +618,7 @@ tabSettings.MouseButton1Click:Connect(function() selectTab("settings"); task.def
 
 -- 右下角拖拽柄：窗口可自由伸缩。
 local resizeHandle = Instance.new("TextButton")
-resizeHandle.Size = UDim2.new(0, 22, 0, 22); resizeHandle.Position = UDim2.new(1, -24, 1, -24); resizeHandle.Text = "↘"; resizeHandle.TextColor3 = C.textDim; resizeHandle.BackgroundTransparency = 1; resizeHandle.ZIndex = 30; resizeHandle.Parent = root
+resizeHandle.Size = UDim2.new(0, 22, 0, 22); resizeHandle.Position = UDim2.new(1, -24, 1, -24); resizeHandle.Text = ""; resizeHandle.Visible = false; resizeHandle.Active = false; resizeHandle.BackgroundTransparency = 1; resizeHandle.ZIndex = 30; resizeHandle.Parent = root
 local resizing, resizeStart, sizeStart = false, nil, nil
 resizeHandle.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then resizing = true; resizeStart = input.Position; sizeStart = root.AbsoluteSize end
@@ -614,9 +667,52 @@ end
 local panelL = makePanel(0, 210, "透视分类", "ESP / 玩家 / 海妖")
 local panelM = makePanel(216, 250, "战斗分类", "自瞄 / 强锁 / 预判")
 local panelR = makePanel(472, 280, "模型分类", "查看 / 预览 / 复制代码")
-panels.visual, panels.combat, panels.model = panelL, panelM, panelR
-panels.move, panels.settings = panelM, panelL
+local panelMove = makePanel(0, 250, "移动工具", "飞行 / 移速 / 场景")
+local panelSettings = makePanel(256, 210, "设置中心", "界面 / 动画 / 快捷操作")
+-- 五个分类固定展开，互不复用同一面板。
+panelL.Position = UDim2.new(0, 0, 0, 68); panelM.Position = UDim2.new(0, 220, 0, 68); panelR.Position = UDim2.new(0, 480, 0, 68)
+panelMove.Position = UDim2.new(0, 0, 0, 420); panelSettings.Position = UDim2.new(0, 260, 0, 420)
+panelL.Size = UDim2.new(0, 210, 0, 320); panelM.Size = UDim2.new(0, 250, 0, 320); panelR.Size = UDim2.new(0, 280, 0, 320)
+panelMove.Size = UDim2.new(0, 250, 0, 260); panelSettings.Size = UDim2.new(0, 210, 0, 260)
+panels.visual, panels.combat, panels.model, panels.move, panels.settings = panelL, panelM, panelR, panelMove, panelSettings
+for _, p in pairs(panels) do p.Visible = true end
 selectTab("visual")
+
+-- 液态玻璃风格底部导航栏
+local bottomTabs = Instance.new("Frame")
+bottomTabs.Name = "LiquidBottomTabs"
+bottomTabs.Size = UDim2.new(1, -32, 0, 42)
+bottomTabs.Position = UDim2.new(0, 16, 1, -50)
+bottomTabs.BackgroundTransparency = 1
+bottomTabs.ZIndex = 40
+bottomTabs.Parent = root
+local bottomLayout = Instance.new("UIListLayout")
+bottomLayout.FillDirection = Enum.FillDirection.Horizontal
+bottomLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+bottomLayout.Padding = UDim.new(0, 7)
+bottomLayout.Parent = bottomTabs
+for _, data in ipairs({{"visual", "视觉"}, {"combat", "战斗"}, {"model", "模型"}, {"move", "移动"}, {"settings", "设置"}}) do
+    local key, label = data[1], data[2]
+    local b = Instance.new("TextButton")
+    b.Name = "Bottom_" .. key
+    b.Size = UDim2.new(0.2, -6, 1, 0)
+    b.BackgroundColor3 = C.btn
+    b.BackgroundTransparency = 0.08
+    b.Text = label
+    b.TextColor3 = C.text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 10
+    b.ZIndex = 41
+    b.Parent = bottomTabs
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 12); bc.Parent = b
+    b.MouseButton1Click:Connect(function()
+        for _, other in ipairs(bottomTabs:GetChildren()) do
+            if other:IsA("TextButton") then other.BackgroundColor3 = C.btn end
+        end
+        b.BackgroundColor3 = C.toggleOn
+        selectTab(key)
+    end)
+end
 
 -- 左栏
 local listL = Instance.new("Frame")
@@ -754,12 +850,12 @@ local scc = Instance.new("UICorner"); scc.CornerRadius = UDim.new(0, 8); scc.Par
 local scl = Instance.new("UIListLayout"); scl.Padding = UDim.new(0, 4); scl.Parent = scroll
 
 local legacyTitle = Instance.new("TextLabel")
-legacyTitle.Size = UDim2.new(1, -16, 0, 18); legacyTitle.Position = UDim2.new(0, 6, 0, 578)
+legacyTitle.Size = UDim2.new(1, -16, 0, 18); legacyTitle.Position = UDim2.new(0, 6, 0, 48)
 legacyTitle.BackgroundTransparency = 1; legacyTitle.Text = "移动 / 视角 / 场景工具（旧版功能）"
-legacyTitle.TextColor3 = C.textDim; legacyTitle.Font = Enum.Font.GothamBold; legacyTitle.TextSize = 10; legacyTitle.TextXAlignment = Enum.TextXAlignment.Left; legacyTitle.Parent = midScroll
+legacyTitle.TextColor3 = C.textDim; legacyTitle.Font = Enum.Font.GothamBold; legacyTitle.TextSize = 10; legacyTitle.TextXAlignment = Enum.TextXAlignment.Left; legacyTitle.Parent = panelMove
 
 local legacyFrame = Instance.new("Frame")
-legacyFrame.Size = UDim2.new(1, -16, 0, 240); legacyFrame.Position = UDim2.new(0, 6, 0, 600); legacyFrame.BackgroundTransparency = 1; legacyFrame.Parent = midScroll
+legacyFrame.Size = UDim2.new(1, -16, 0, 150); legacyFrame.Position = UDim2.new(0, 6, 0, 70); legacyFrame.BackgroundTransparency = 1; legacyFrame.Parent = panelMove
 local legacyLayout = Instance.new("UIListLayout"); legacyLayout.Padding = UDim.new(0, 3); legacyLayout.Parent = legacyFrame
 for i, d in ipairs({
     {"普通飞行", "_legacyFlight"}, {"CF 视角飞行", "_legacyFlight2"},
@@ -769,22 +865,39 @@ for i, d in ipairs({
 }) do config[d[2]] = false; makeToggle(legacyFrame, d[1], d[2], i, false) end
 
 local restoreLegacyBtn = Instance.new("TextButton")
-restoreLegacyBtn.Size = UDim2.new(1, -16, 0, 26); restoreLegacyBtn.Position = UDim2.new(0, 6, 0, 848)
+restoreLegacyBtn.Size = UDim2.new(1, -16, 0, 26); restoreLegacyBtn.Position = UDim2.new(0, 6, 0, 226)
 restoreLegacyBtn.BackgroundColor3 = C.btn; restoreLegacyBtn.TextColor3 = C.text; restoreLegacyBtn.Text = "恢复已清除对象"
-restoreLegacyBtn.Font = Enum.Font.GothamBold; restoreLegacyBtn.TextSize = 10; restoreLegacyBtn.Parent = midScroll
+restoreLegacyBtn.Font = Enum.Font.GothamBold; restoreLegacyBtn.TextSize = 10; restoreLegacyBtn.Parent = panelMove
 local rlc = Instance.new("UICorner"); rlc.CornerRadius = UDim.new(0, 6); rlc.Parent = restoreLegacyBtn
 restoreLegacyBtn.MouseButton1Click:Connect(restoreLegacyBuildings)
 
 local viewModeBtn = Instance.new("TextButton")
-viewModeBtn.Size = UDim2.new(1, -16, 0, 26); viewModeBtn.Position = UDim2.new(0, 6, 0, 880)
+viewModeBtn.Size = UDim2.new(1, -16, 0, 26); viewModeBtn.Position = UDim2.new(0, 6, 0, 194)
 viewModeBtn.BackgroundColor3 = C.btn; viewModeBtn.TextColor3 = C.text; viewModeBtn.Text = "视角模式: 默认"
-viewModeBtn.Font = Enum.Font.GothamBold; viewModeBtn.TextSize = 10; viewModeBtn.Parent = midScroll
+viewModeBtn.Font = Enum.Font.GothamBold; viewModeBtn.TextSize = 10; viewModeBtn.Parent = panelMove
 local vmc = Instance.new("UICorner"); vmc.CornerRadius = UDim.new(0, 6); vmc.Parent = viewModeBtn
 viewModeBtn.MouseButton1Click:Connect(function()
     local modes = {"默认", "强制第三人称", "强制第一人称"}; local idx = 1
     for i, v in ipairs(modes) do if v == legacy.viewMode then idx = i end end
     idx = idx % #modes + 1; legacy.viewMode = modes[idx]; viewModeBtn.Text = "视角模式: " .. legacy.viewMode
 end)
+
+-- 设置分类：动画开关与固定布局说明，和移动工具完全分离。
+local settingsTitle = Instance.new("TextLabel")
+settingsTitle.Size = UDim2.new(1, -16, 0, 18); settingsTitle.Position = UDim2.new(0, 8, 0, 48)
+settingsTitle.BackgroundTransparency = 1; settingsTitle.Text = "界面设置"; settingsTitle.TextColor3 = C.textDim
+settingsTitle.Font = Enum.Font.GothamBold; settingsTitle.TextSize = 10; settingsTitle.Parent = panelSettings
+local animBtn = Instance.new("TextButton")
+animBtn.Size = UDim2.new(1, -16, 0, 30); animBtn.Position = UDim2.new(0, 8, 0, 76)
+animBtn.BackgroundColor3 = C.toggleOn; animBtn.TextColor3 = C.text; animBtn.Text = "播放缩放入场动画"
+animBtn.Font = Enum.Font.GothamBold; animBtn.TextSize = 10; animBtn.Parent = panelSettings
+local animCorner = Instance.new("UICorner"); animCorner.CornerRadius = UDim.new(0, 7); animCorner.Parent = animBtn
+animBtn.MouseButton1Click:Connect(playOpenAnimation)
+local fixedInfo = Instance.new("TextLabel")
+fixedInfo.Size = UDim2.new(1, -16, 0, 60); fixedInfo.Position = UDim2.new(0, 8, 0, 116)
+fixedInfo.BackgroundTransparency = 1; fixedInfo.Text = "窗口：固定居中\n层级：最高显示\n分类：五栏独立展开\n拖动：已关闭"
+fixedInfo.TextColor3 = C.textDim; fixedInfo.Font = Enum.Font.Gotham; fixedInfo.TextSize = 10
+fixedInfo.TextXAlignment = Enum.TextXAlignment.Left; fixedInfo.Parent = panelSettings
 
 -- 右栏
 local previewFrame = Instance.new("ViewportFrame")
@@ -1377,7 +1490,17 @@ local function updateHoming()
 end
 
 -- ===== 主渲染 =====
+local uiPhase = 0
 local function render(dt)
+    uiPhase = uiPhase + dt
+    if root and root.Visible then
+        -- 固定位置但保留轻微 3D 呼吸感，不响应拖动。
+        root.Rotation = math.sin(uiPhase * 0.55) * 0.7
+        if glassShell then
+            shellStroke.Transparency = 0.30 + math.sin(uiPhase * 1.2) * 0.05
+            shellGradient.Offset = Vector2.new(math.sin(uiPhase * 0.16) * 0.06, 0)
+        end
+    end
     local camPos = Camera.CFrame.Position
     local vp = Camera.ViewportSize
 
@@ -1502,4 +1625,5 @@ rebuildListUI()
 
 _G.XiaoFaShiESP = { cleanup = cleanup, config = config }
 if getgenv then getgenv().XiaoFaShiESP = _G.XiaoFaShiESP end
+task.defer(playOpenAnimation) -- 启动时自动播放一次缩放入场动画
 print("[小法师 通用 v8.0] 已加载：新旧海妖兼容 / 启动默认关功能 / 强锁 / 预测 / 自动海妖透视")
