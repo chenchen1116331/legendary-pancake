@@ -653,7 +653,10 @@ miniBtn.MouseButton1Click:Connect(restoreUI)
 local topActions = Instance.new("Frame")
 topActions.Size = UDim2.new(0, 300, 0, 30); topActions.Position = UDim2.new(0.5, -150, 0, 6)
 topActions.BackgroundTransparency = 1; topActions.ZIndex = 20; topActions.Parent = root
-topActions.Visible = false
+topActions.Visible = true
+topActions.Position = UDim2.new(1, -320, 0, 18)
+topActions.Size = UDim2.new(0, 300, 0, 30)
+topActions.ZIndex = 45
 local tabBar = Instance.new("Frame")
 tabBar.Size = UDim2.new(1, -24, 0, 32); tabBar.Position = UDim2.new(0, 12, 0, 36); tabBar.BackgroundTransparency = 1; tabBar.ZIndex = 20; tabBar.Visible = false; tabBar.Parent = root
 local tabLayout = Instance.new("UIListLayout"); tabLayout.FillDirection = Enum.FillDirection.Horizontal; tabLayout.Padding = UDim.new(0, 5); tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center; tabLayout.Parent = tabBar
@@ -667,7 +670,7 @@ local tabCombat = makeTab("战斗")
 local tabModel = makeTab("模型代码")
 local tabMove = makeTab("移动工具")
 local tabSettings = makeTab("设置")
-local topMin = Instance.new("TextButton"); topMin.Size = UDim2.new(0.31, 0, 1, 0); topMin.Text = "缩小"; topMin.TextColor3 = C.text; topMin.BackgroundColor3 = C.btn; topMin.Font = Enum.Font.GothamBold; topMin.TextSize = 11; topMin.Parent = topActions
+local topMin = Instance.new("TextButton"); topMin.Size = UDim2.new(0.31, 0, 1, 0); topMin.Text = "−  缩小窗口"; topMin.TextColor3 = C.text; topMin.BackgroundColor3 = C.btn; topMin.Font = Enum.Font.GothamBold; topMin.TextSize = 11; topMin.Parent = topActions
 local topMinCorner = Instance.new("UICorner"); topMinCorner.CornerRadius = UDim.new(0, 7); topMinCorner.Parent = topMin
 local topAnim = Instance.new("TextButton"); topAnim.Size = UDim2.new(0.31, 0, 1, 0); topAnim.Position = UDim2.new(0.345, 0, 0, 0); topAnim.Text = "入场动画"; topAnim.TextColor3 = C.text; topAnim.BackgroundColor3 = C.toggleOn; topAnim.Font = Enum.Font.GothamBold; topAnim.TextSize = 11; topAnim.Parent = topActions
 local topAnimCorner = Instance.new("UICorner"); topAnimCorner.CornerRadius = UDim.new(0, 7); topAnimCorner.Parent = topAnim
