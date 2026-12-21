@@ -514,8 +514,8 @@ gui.Parent = LP:WaitForChild("PlayerGui")
 
 local midScroll
 local root = Instance.new("Frame")
-root.Size = UDim2.new(0, 980, 0, 620)
-root.Position = UDim2.new(0.5, -490, 0.5, -310)
+root.Size = UDim2.new(0, 1040, 0, 680)
+root.Position = UDim2.new(0.5, -520, 0.5, -340)
 root.BackgroundTransparency = 1
 root.Active = false
 root.Draggable = false -- 禁止拖动，固定在屏幕中央
@@ -571,10 +571,47 @@ stageGradient.Color = ColorSequence.new(Color3.fromRGB(73, 184, 160), Color3.fro
 stageGradient.Rotation = 125
 stageGradient.Transparency = NumberSequence.new(0.72)
 stageGradient.Parent = wallpaperStage
-local rootLimit = Instance.new("UISizeConstraint")
+rootLimit = Instance.new("UISizeConstraint")
 rootLimit.MinSize = Vector2.new(600, 360)
 rootLimit.MaxSize = Vector2.new(1100, 760)
 rootLimit.Parent = root
+
+contentStage = Instance.new("Frame")
+contentStage.Name = "SingleContentStage"
+contentStage.Position = UDim2.fromOffset(226, 82)
+contentStage.Size = UDim2.new(1, -250, 1, -104)
+contentStage.BackgroundColor3 = Color3.fromRGB(8, 14, 23)
+contentStage.BackgroundTransparency = 0.34
+contentStage.BorderSizePixel = 0
+contentStage.ZIndex = 8
+contentStage.Parent = root
+contentCorner = Instance.new("UICorner"); contentCorner.CornerRadius = UDim.new(0, 24); contentCorner.Parent = contentStage
+contentStroke = Instance.new("UIStroke"); contentStroke.Color = Color3.fromRGB(170, 255, 228); contentStroke.Transparency = 0.78; contentStroke.Parent = contentStage
+contentGradient = Instance.new("UIGradient"); contentGradient.Color = ColorSequence.new(Color3.fromRGB(26, 42, 57), Color3.fromRGB(15, 20, 35)); contentGradient.Rotation = 20; contentGradient.Transparency = NumberSequence.new(0.16); contentGradient.Parent = contentStage
+
+deckHeader = Instance.new("Frame")
+deckHeader.Name = "DeckHeader"
+deckHeader.Size = UDim2.new(1, -40, 0, 52)
+deckHeader.Position = UDim2.fromOffset(20, 18)
+deckHeader.BackgroundTransparency = 1
+deckHeader.ZIndex = 40
+deckHeader.Parent = root
+deckTitle = Instance.new("TextLabel")
+deckTitle.Size = UDim2.new(0, 400, 0, 26); deckTitle.Position = UDim2.fromOffset(4, 0)
+deckTitle.BackgroundTransparency = 1; deckTitle.Text = "AETHER / FLIGHT DECK"
+deckTitle.TextColor3 = C.text; deckTitle.Font = Enum.Font.GothamBold; deckTitle.TextSize = 20
+deckTitle.TextXAlignment = Enum.TextXAlignment.Left; deckTitle.Parent = deckHeader
+deckSubtitle = Instance.new("TextLabel")
+deckSubtitle.Size = UDim2.new(0, 420, 0, 18); deckSubtitle.Position = UDim2.fromOffset(6, 28)
+deckSubtitle.BackgroundTransparency = 1; deckSubtitle.Text = "liquid glass control surface  •  live telemetry"
+deckSubtitle.TextColor3 = C.textDim; deckSubtitle.Font = Enum.Font.Gotham; deckSubtitle.TextSize = 10
+deckSubtitle.TextXAlignment = Enum.TextXAlignment.Left; deckSubtitle.Parent = deckHeader
+deckStatus = Instance.new("TextLabel")
+deckStatus.Size = UDim2.new(0, 260, 0, 24); deckStatus.Position = UDim2.new(1, -270, 0, 4)
+deckStatus.BackgroundColor3 = Color3.fromRGB(24, 64, 65); deckStatus.BackgroundTransparency = 0.2
+deckStatus.Text = "●  SYSTEM READY"; deckStatus.TextColor3 = Color3.fromRGB(160, 255, 220)
+deckStatus.Font = Enum.Font.GothamBold; deckStatus.TextSize = 11; deckStatus.Parent = deckHeader
+dsc = Instance.new("UICorner"); dsc.CornerRadius = UDim.new(1, 0); dsc.Parent = deckStatus
 
 local miniBtn = Instance.new("TextButton")
 miniBtn.Size = UDim2.new(0, 86, 0, 34)
@@ -616,6 +653,7 @@ miniBtn.MouseButton1Click:Connect(restoreUI)
 local topActions = Instance.new("Frame")
 topActions.Size = UDim2.new(0, 300, 0, 30); topActions.Position = UDim2.new(0.5, -150, 0, 6)
 topActions.BackgroundTransparency = 1; topActions.ZIndex = 20; topActions.Parent = root
+topActions.Visible = false
 local tabBar = Instance.new("Frame")
 tabBar.Size = UDim2.new(1, -24, 0, 32); tabBar.Position = UDim2.new(0, 12, 0, 36); tabBar.BackgroundTransparency = 1; tabBar.ZIndex = 20; tabBar.Visible = false; tabBar.Parent = root
 local tabLayout = Instance.new("UIListLayout"); tabLayout.FillDirection = Enum.FillDirection.Horizontal; tabLayout.Padding = UDim.new(0, 5); tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center; tabLayout.Parent = tabBar
@@ -646,10 +684,20 @@ end)
 
 local panels = {}
 local function selectTab(which)
-    -- 3D-Float 风格：一次只显示右侧一个内容页，避免功能重叠。
+    -- 全新单舞台导航：一次只显示一个页面，并同步左侧玻璃胶囊状态。
     for key, p in pairs(panels) do p.Visible = key == which end
     for _, b in ipairs(tabs) do b.BackgroundColor3 = C.btn end
     if which == "visual" then tabVisual.BackgroundColor3 = C.toggleOn elseif which == "combat" then tabCombat.BackgroundColor3 = C.toggleOn elseif which == "model" then tabModel.BackgroundColor3 = C.toggleOn elseif which == "move" then tabMove.BackgroundColor3 = C.toggleOn elseif which == "settings" then tabSettings.BackgroundColor3 = C.toggleOn end
+    local names = {visual = "VISUAL / TELEMETRY", combat = "COMBAT / TARGETING", model = "MODEL / PREVIEW", move = "FLIGHT / MOVEMENT", settings = "SYSTEM / SETTINGS"}
+    if deckTitle then deckTitle.Text = "AETHER / " .. (names[which] or "FLIGHT DECK") end
+    if sideBar then
+        for _, b in ipairs(sideBar:GetChildren()) do
+            if b:IsA("TextButton") then
+                b.BackgroundColor3 = (b.Name == "Side_" .. which) and Color3.fromRGB(76, 190, 160) or Color3.fromRGB(35, 48, 64)
+                b.TextColor3 = (b.Name == "Side_" .. which) and Color3.fromRGB(10, 30, 30) or C.text
+            end
+        end
+    end
 end
 tabVisual.MouseButton1Click:Connect(function() selectTab("visual") end)
 tabCombat.MouseButton1Click:Connect(function() selectTab("combat") end)
@@ -657,10 +705,10 @@ tabModel.MouseButton1Click:Connect(function() selectTab("model") end)
 tabMove.MouseButton1Click:Connect(function() selectTab("move"); task.defer(function() if midScroll then midScroll.CanvasPosition = Vector2.new(0, 600) end end) end)
 tabSettings.MouseButton1Click:Connect(function() selectTab("settings"); task.defer(function() if midScroll then midScroll.CanvasPosition = Vector2.new(0, 0) end end) end)
 
-local sideBar = Instance.new("Frame")
+sideBar = Instance.new("Frame")
 sideBar.Name = "GlassSidebar"
-sideBar.Size = UDim2.new(0, 170, 0, 500)
-sideBar.Position = UDim2.new(0, 16, 0, 68)
+sideBar.Size = UDim2.new(0, 186, 1, -104)
+sideBar.Position = UDim2.fromOffset(20, 82)
 sideBar.BackgroundColor3 = Color3.fromRGB(13, 22, 34)
 sideBar.BackgroundTransparency = 0.18
 sideBar.BorderSizePixel = 0
@@ -670,7 +718,7 @@ local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(
 local sideStroke = Instance.new("UIStroke"); sideStroke.Color = Color3.fromRGB(160, 235, 220); sideStroke.Transparency = 0.55; sideStroke.Parent = sideBar
 local sideTitle = Instance.new("TextLabel")
 sideTitle.Size = UDim2.new(1, -24, 0, 44); sideTitle.Position = UDim2.fromOffset(12, 12)
-sideTitle.BackgroundTransparency = 1; sideTitle.Text = "AETHER\nCONTROL"
+sideTitle.BackgroundTransparency = 1; sideTitle.Text = "AETHER\nFLIGHT DECK"
 sideTitle.TextColor3 = C.text; sideTitle.Font = Enum.Font.GothamBold; sideTitle.TextSize = 16
 sideTitle.TextXAlignment = Enum.TextXAlignment.Left; sideTitle.Parent = sideBar
 local sideLayout = Instance.new("UIListLayout")
@@ -714,19 +762,17 @@ local function makePanel(x, w, titleText, subText)
     local p = Instance.new("Frame")
     p.Size = UDim2.new(0, w, 1, -68)
     p.Position = UDim2.new(0, x, 0, 68)
-    p.BackgroundColor3 = C.panelGlass
-    p.BackgroundTransparency = 0.1
+    p.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    p.BackgroundTransparency = 1
     p.BorderSizePixel = 0
     p.Active = false
-    p.Parent = root
-    local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 14); cr.Parent = p
-    local st = Instance.new("UIStroke"); st.Color = C.panelStroke; st.Thickness = 1.2; st.Transparency = 0.25; st.Parent = p
+    p.Parent = contentStage
     local h = Instance.new("Frame")
     h.Size = UDim2.new(1, 0, 0, 42)
     h.BackgroundColor3 = Color3.fromRGB(36, 32, 58)
     h.BorderSizePixel = 0
+    h.Visible = false
     h.Parent = p
-    local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 14); hc.Parent = h
     local hm = Instance.new("Frame")
     hm.Size = UDim2.new(1, 0, 0, 12); hm.Position = UDim2.new(0, 0, 1, -12)
     hm.BackgroundColor3 = Color3.fromRGB(36, 32, 58); hm.BorderSizePixel = 0; hm.Parent = h
@@ -748,8 +794,8 @@ local panelMove = makePanel(0, 250, "移动工具", "飞行 / 移速 / 场景")
 local panelSettings = makePanel(256, 210, "设置中心", "界面 / 动画 / 快捷操作")
 -- 参考 3D-Float：左侧导航 + 右侧单一内容舞台，五页不再互相重叠。
 for _, p in ipairs({panelL, panelM, panelR, panelMove, panelSettings}) do
-    p.Position = UDim2.new(0, 202, 0, 68)
-    p.Size = UDim2.new(0, 758, 0, 500)
+    p.Position = UDim2.fromOffset(0, 0)
+    p.Size = UDim2.fromScale(1, 1)
 end
 panels.visual, panels.combat, panels.model, panels.move, panels.settings = panelL, panelM, panelR, panelMove, panelSettings
 for _, p in pairs(panels) do p.Visible = false end
@@ -838,7 +884,7 @@ sectionAim.TextColor3 = C.textDim; sectionAim.Font = Enum.Font.GothamBold; secti
 sectionAim.TextXAlignment = Enum.TextXAlignment.Left; sectionAim.Parent = midScroll
 
 local aimToggleFrame = Instance.new("Frame")
-aimToggleFrame.Size = UDim2.new(1, -16, 0, 134); aimToggleFrame.Position = UDim2.new(0, 6, 0, 20)
+aimToggleFrame.Size = UDim2.new(1, -16, 0, 170); aimToggleFrame.Position = UDim2.new(0, 6, 0, 20)
 aimToggleFrame.BackgroundTransparency = 1; aimToggleFrame.Parent = midScroll
 local layAim = Instance.new("UIListLayout"); layAim.Padding = UDim.new(0, 4); layAim.Parent = aimToggleFrame
 
@@ -1508,7 +1554,25 @@ local function getNormalAimTarget()
         local pt = getSirenAimPoint(selectedTarget)
         if pt then return selectedTarget, pt end
     end
-    return findCenterNearestSiren()
+    local siren, sirenPt = findCenterNearestSiren()
+    if siren then return siren, sirenPt end
+    local vp = Camera.ViewportSize
+    local center = Vector2.new(vp.X / 2, vp.Y / 2)
+    local best, bestPt, bestDist = nil, nil, math.huge
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP and player.Character then
+            local char = player.Character
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            local part = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+            if hum and hum.Health > 0 and part then
+                local pos = part.Position + part.AssemblyLinearVelocity * (0.15 + (part.Position - Camera.CFrame.Position).Magnitude / 3000) * (tonumber(config.predictStrength) or 1)
+                local sp, on = Camera:WorldToViewportPoint(pos)
+                local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                if on and d <= config.aimFov and d < bestDist then best, bestPt, bestDist = char, pos, d end
+            end
+        end
+    end
+    return best, bestPt
 end
 
 -- ===== 自追 =====
@@ -1564,9 +1628,11 @@ local function installRemoteDiagnostics()
     if not net then return end
     for _, name in ipairs({"AimAll", "ShotFar", "SirenThrow", "RocketStick", "Boom", "ContractFx"}) do
         local ev = net:FindFirstChild(name)
-        if ev and ev:IsA("RemoteEvent") or ev and ev:IsA("UnreliableRemoteEvent") then
-            ev.OnClientEvent:Connect(function(...)
-                consoleLog("NET", name .. " 收到事件（仅记录，不修改服务器数据）")
+        if ev and (ev:IsA("RemoteEvent") or ev:IsA("UnreliableRemoteEvent")) then
+            pcall(function()
+                ev.OnClientEvent:Connect(function(...)
+                    consoleLog("NET", name .. " 收到事件（仅记录，不修改服务器数据）")
+                end)
             end)
         end
     end
