@@ -93,17 +93,18 @@ legacy.cameraDefaults = {
     maxZoom = LP.CameraMaxZoomDistance,
 }
 
+-- SKYFALL 自制视觉系统：不依赖任何外部 UI 参考；功能逻辑与界面完全分层。
 local C = {
     panelGlass    = Color3.fromRGB(24, 24, 34),
     panelStroke   = Color3.fromRGB(90, 80, 160),
-    accent        = Color3.fromRGB(130, 100, 255),
-    accent2       = Color3.fromRGB(80, 220, 255),
+    accent        = Color3.fromRGB(255, 178, 92),
+    accent2       = Color3.fromRGB(82, 220, 190),
     text          = Color3.fromRGB(240, 240, 250),
     textDim       = Color3.fromRGB(155, 155, 180),
     toggleOff     = Color3.fromRGB(48, 48, 64),
-    toggleOn      = Color3.fromRGB(130, 100, 255),
+    toggleOn      = Color3.fromRGB(255, 178, 92),
     danger        = Color3.fromRGB(210, 65, 80),
-    btn           = Color3.fromRGB(52, 46, 88),
+    btn           = Color3.fromRGB(38, 48, 58),
     frostBg       = Color3.fromRGB(205, 198, 182),
     frostStroke   = Color3.fromRGB(255, 255, 255),
     espNameText   = Color3.fromRGB(250, 250, 255),
@@ -598,18 +599,18 @@ deckHeader.ZIndex = 40
 deckHeader.Parent = root
 deckTitle = Instance.new("TextLabel")
 deckTitle.Size = UDim2.new(0, 400, 0, 26); deckTitle.Position = UDim2.fromOffset(4, 0)
-deckTitle.BackgroundTransparency = 1; deckTitle.Text = "AETHER / FLIGHT DECK"
+deckTitle.BackgroundTransparency = 1; deckTitle.Text = "SKYFALL / 自制战术台"
 deckTitle.TextColor3 = C.text; deckTitle.Font = Enum.Font.GothamBold; deckTitle.TextSize = 20
 deckTitle.TextXAlignment = Enum.TextXAlignment.Left; deckTitle.Parent = deckHeader
 deckSubtitle = Instance.new("TextLabel")
 deckSubtitle.Size = UDim2.new(0, 420, 0, 18); deckSubtitle.Position = UDim2.fromOffset(6, 28)
-deckSubtitle.BackgroundTransparency = 1; deckSubtitle.Text = "liquid glass control surface  •  live telemetry"
+deckSubtitle.BackgroundTransparency = 1; deckSubtitle.Text = "自定义功能中枢  •  实时状态"
 deckSubtitle.TextColor3 = C.textDim; deckSubtitle.Font = Enum.Font.Gotham; deckSubtitle.TextSize = 10
 deckSubtitle.TextXAlignment = Enum.TextXAlignment.Left; deckSubtitle.Parent = deckHeader
 deckStatus = Instance.new("TextLabel")
 deckStatus.Size = UDim2.new(0, 260, 0, 24); deckStatus.Position = UDim2.new(1, -270, 0, 4)
-deckStatus.BackgroundColor3 = Color3.fromRGB(24, 64, 65); deckStatus.BackgroundTransparency = 0.2
-deckStatus.Text = "●  SYSTEM READY"; deckStatus.TextColor3 = Color3.fromRGB(160, 255, 220)
+deckStatus.BackgroundColor3 = Color3.fromRGB(70, 46, 26); deckStatus.BackgroundTransparency = 0.08
+deckStatus.Text = "●  自制系统在线"; deckStatus.TextColor3 = Color3.fromRGB(255, 210, 145)
 deckStatus.Font = Enum.Font.GothamBold; deckStatus.TextSize = 11; deckStatus.Parent = deckHeader
 dsc = Instance.new("UICorner"); dsc.CornerRadius = UDim.new(1, 0); dsc.Parent = deckStatus
 
@@ -691,7 +692,7 @@ local function selectTab(which)
     for key, p in pairs(panels) do p.Visible = key == which end
     for _, b in ipairs(tabs) do b.BackgroundColor3 = C.btn end
     if which == "visual" then tabVisual.BackgroundColor3 = C.toggleOn elseif which == "combat" then tabCombat.BackgroundColor3 = C.toggleOn elseif which == "model" then tabModel.BackgroundColor3 = C.toggleOn elseif which == "move" then tabMove.BackgroundColor3 = C.toggleOn elseif which == "settings" then tabSettings.BackgroundColor3 = C.toggleOn end
-    local names = {visual = "VISUAL / TELEMETRY", combat = "COMBAT / TARGETING", model = "MODEL / PREVIEW", move = "FLIGHT / MOVEMENT", settings = "SYSTEM / SETTINGS"}
+    local names = {visual = "侦察中心", combat = "瞄准实验室", model = "模型工坊", move = "机动控制", settings = "系统面板"}
     if deckTitle then deckTitle.Text = "AETHER / " .. (names[which] or "FLIGHT DECK") end
     if sideBar then
         for _, b in ipairs(sideBar:GetChildren()) do
@@ -719,23 +720,27 @@ sideBar.ZIndex = 35
 sideBar.Parent = root
 local sideCorner = Instance.new("UICorner"); sideCorner.CornerRadius = UDim.new(0, 20); sideCorner.Parent = sideBar
 local sideStroke = Instance.new("UIStroke"); sideStroke.Color = Color3.fromRGB(160, 235, 220); sideStroke.Transparency = 0.55; sideStroke.Parent = sideBar
+local sideAccent = Instance.new("Frame")
+sideAccent.Size = UDim2.new(0, 3, 1, -32); sideAccent.Position = UDim2.fromOffset(8, 16)
+sideAccent.BackgroundColor3 = C.accent; sideAccent.BorderSizePixel = 0; sideAccent.Parent = sideBar
+local sideAccentCorner = Instance.new("UICorner"); sideAccentCorner.CornerRadius = UDim.new(1, 0); sideAccentCorner.Parent = sideAccent
 local sideTitle = Instance.new("TextLabel")
 sideTitle.Size = UDim2.new(1, -24, 0, 44); sideTitle.Position = UDim2.fromOffset(12, 12)
-sideTitle.BackgroundTransparency = 1; sideTitle.Text = "AETHER\nFLIGHT DECK"
+sideTitle.BackgroundTransparency = 1; sideTitle.Text = "SKYFALL\n自制控制台"
 sideTitle.TextColor3 = C.text; sideTitle.Font = Enum.Font.GothamBold; sideTitle.TextSize = 16
 sideTitle.TextXAlignment = Enum.TextXAlignment.Left; sideTitle.Parent = sideBar
 local sideLayout = Instance.new("UIListLayout")
 sideLayout.Padding = UDim.new(0, 8); sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 sideLayout.Parent = sideBar
 local sidePad = Instance.new("UIPadding"); sidePad.PaddingTop = UDim.new(0, 74); sidePad.Parent = sideBar
-for _, data in ipairs({{"visual", "◈ 视觉"}, {"combat", "✦ 战斗"}, {"model", "◇ 模型"}, {"move", "↗ 移动"}, {"settings", "⚙ 设置"}}) do
+for _, data in ipairs({{"visual", "◈ 侦察中心"}, {"combat", "✦ 瞄准实验室"}, {"model", "◇ 模型工坊"}, {"move", "↗ 机动控制"}, {"settings", "⚙ 系统面板"}}) do
     local key, label = data[1], data[2]
     local b = Instance.new("TextButton")
     b.Name = "Side_" .. key; b.Size = UDim2.new(1, -20, 0, 42)
-    b.BackgroundColor3 = Color3.fromRGB(35, 48, 64); b.BackgroundTransparency = 0.2
+    b.BackgroundColor3 = Color3.fromRGB(21, 32, 42); b.BackgroundTransparency = 0.05
     b.Text = label; b.TextColor3 = C.text; b.Font = Enum.Font.GothamBold; b.TextSize = 12
     b.ZIndex = 36; b.Parent = sideBar
-    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 11); bc.Parent = b
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = b
     b.MouseButton1Click:Connect(function()
         for _, other in ipairs(sideBar:GetChildren()) do if other:IsA("TextButton") then other.BackgroundColor3 = Color3.fromRGB(35, 48, 64) end end
         b.BackgroundColor3 = C.toggleOn
